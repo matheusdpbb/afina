@@ -120,7 +120,7 @@ class HearingWizard(popups.Window):
                                      ("Tocar de novo", "TButton", self.play)):
             ttk.Button(self.body, text=text, style=style, command=command).pack(
                 fill="x", pady=self.px(3))
-        app.preview(profiles.Profile())  # tons sem equalização
+        app.preview(profiles.Profile(), plain=True)  # tons sem nenhum ajuste
         self.show()
         self.present()
 

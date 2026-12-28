@@ -2,3 +2,4 @@ pystray
 pycaw
 Pillow
 sv-ttk
+PyAudioWPatch

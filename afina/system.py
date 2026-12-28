@@ -17,7 +17,6 @@ kernel32.QueryFullProcessImageNameW.argtypes = [
 user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 
-MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x0001, 0x0002, 0x0004, 0x4000
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "Afina"
 log = logging.getLogger(NAME)
@@ -116,21 +115,6 @@ def open_programs() -> list[tuple[str, str]]:
 
     user32.EnumWindows(ENUM_PROC(visit), 0)
     return sorted(found.items())
-
-
-def listen_hotkeys(actions: dict) -> None:
-    """actions: {(modificadores, letra): função}. A função roda em outra thread."""
-    def loop():
-        keys = list(actions)
-        for number, (modifiers, key) in enumerate(keys):
-            if not user32.RegisterHotKey(None, number, modifiers | MOD_NOREPEAT, ord(key)):
-                log.warning("Atalho com a letra %s (modificadores %s) já está em uso", key, modifiers)
-        message = wintypes.MSG()
-        while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
-            if message.message == 0x0312:
-                actions[keys[message.wParam]]()
-
-    threading.Thread(target=loop, daemon=True).start()
 
 
 def autostart_enabled() -> bool:

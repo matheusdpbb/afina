@@ -6,22 +6,23 @@ import threading
 import tkinter as tk
 from dataclasses import fields
 from pathlib import Path
-from tkinter import filedialog
 
 import pystray
 
-from . import apo, demo, dsp, logo, popups, profiles, system, view
+from . import apo, demo, dsp, hotkeys, logo, mic, popups, profiles, system, view
+from .actions import MicActions, ModeActions, SettingsActions
 from .dialogs import BlindCompare, HearingWizard, ProgramPicker
 from .toast import Toast
 
 DATA = Path(os.environ.get("APPDATA", Path.home())) / "Afina"
 CLIP = DATA / "trecho-v1.wav"  # mudou o trecho em demo.py? suba a versão
 POLL_MS = 300
+MIC_EVERY = 10  # voltas do tick entre leituras do microfone
 EVENTS_MS = 30
 log = logging.getLogger("Afina")
 
 
-class App:
+class App(ModeActions, SettingsActions, MicActions):
     def __init__(self, hidden: bool):
         view.enable_dpi_awareness()
         logo.set_app_id()
@@ -40,15 +41,14 @@ class App:
         self.events = queue.Queue()  # bandeja e atalhos rodam fora da thread do Tk
         self.device, self.program, self.previewing, self.written = "", None, None, None
         self.save_error = self.write_error = ""
-        self.held, self.before_hold = False, None
+        self.held, self.before_hold, self.plain = False, None, False
+        self.mic_name, self.muted, self.ticks = "", None, 0
         view.build(self, lambda: BlindCompare(self, CLIP), lambda: HearingWizard(self))
         self._tray()
         self.toast = Toast(self.root, view.system_theme(), self.scale)
-        every = system.MOD_CONTROL | system.MOD_ALT | system.MOD_SHIFT
-        system.listen_hotkeys({
-            (system.MOD_ALT, "Q"): self.post(self.toggle_window),
-            (every, "E"): self.post(self.toggle),
-            (every, "N"): self.post(self.next_profile)})
+        self.hotkeys = hotkeys.Listener()
+        self.bind_hotkeys()
+        self.discard_recording()  # sobra de um encerramento inesperado
         system.listen_show_requests(self.post(self.show))
         self.root.protocol("WM_DELETE_WINDOW", self.hide)  # X só esconde
         if hidden:
@@ -77,6 +77,7 @@ class App:
             item("Abrir", self.post(self.show), default=True),
             item("Ligado", self.post(self.toggle), checked=lambda _: self.state.enabled),
             item("Perfil", pystray.Menu(choices)),
+            item("Microfone mudo", self.post(self.toggle_mute), checked=lambda _: bool(self.muted)),
             item("Iniciar com o Windows",
                  self.post(self.toggle_autostart),
                  checked=lambda _: system.autostart_enabled()),
@@ -110,18 +111,23 @@ class App:
 
     def quit(self):
         self.preview(None)
+        self.hotkeys.stop()
+        self.discard_recording()
         self.tray.stop()
         self.root.destroy()
 
     def toggle_autostart(self):
         system.set_autostart(not system.autostart_enabled())
+        self.autostart.set(system.autostart_enabled())
         self.tray.update_menu()
 
     def active(self) -> str:
-        return profiles.resolve(self.state, self.device, self.program)
+        return profiles.resolve(self.state, self.program)
 
     def commit(self, **changes):
         self.state = profiles.replace(self.state, **changes)
+        if self.state.remember and self.device:
+            self.state = profiles.remember(self.state, apo.device_pattern(self.device))
         self.apply()
         try:
             profiles.save(self.state, DATA / "state.json")
@@ -158,16 +164,19 @@ class App:
             return
         self.held = held
         if not held:  # devolve o que estava tocando (o teste de audição usa preview)
-            self.previewing = self.before_hold
+            self.previewing, self.plain = self.before_hold
             self.apply()
             return
-        self.before_hold = self.previewing
+        self.before_hold = (self.previewing, self.plain)
         filters = profiles.filters_of(self.state.profiles[self.active()], self.state.strength / 100)
         _, offset = dsp.matched_offsets(filters, dsp.safe_preamp(filters), [], 0.0)
         self.preview(profiles.Profile(), offset)
 
     def options(self):
-        self.commit(enabled=self.enabled.get(), auto=self.auto.get(), mic=self.mic.get())
+        mode = self.mic_mode.get()
+        self.commit(enabled=self.enabled.get(), auto=self.auto.get(), remember=self.remember.get(),
+                    balance=self.balance.get(), mono=self.mono.get(), crossfeed=self.crossfeed.get(),
+                    mic_mode=mode if mode in mic.PRESETS else "")
 
     def edit(self):
         name = self.active()
@@ -182,89 +191,28 @@ class App:
         state = profiles.customize(self.state, updated)
         self.commit(profiles=state.profiles, selected=state.selected, auto=state.auto)
 
-    def new_profile(self):
-        if self.active() != profiles.CUSTOM:
-            return
-        name = (popups.ask_text(self.root, "Salvar como modo", "Nome do novo modo:") or "").strip()
-        if not name:
-            return
-        if profiles.is_builtin(name) or name == profiles.CUSTOM:
-            popups.info(self.root, "Nome reservado", f"'{name}' é um modo do Afina. Escolha outro nome.")
-            return
-        if name in self.state.profiles and not popups.confirm(
-                self.root, f"Substituir o modo '{name}'?", "Já existe um modo com esse nome.", "Substituir"):
-            return
-        self.close_dialogs(BlindCompare)  # a comparação guarda nomes que vão mudar
-        self.commit_state(profiles.save_as(self.state, name))
-
-    def delete_profile(self, name):
-        if not popups.confirm(self.root, f"Apagar o modo '{name}'?", "Não dá para desfazer.", "Apagar"):
-            return
-        self.close_dialogs(BlindCompare)  # pode estar usando o modo apagado
-        self.commit_state(profiles.delete(self.state, name))
-
     def commit_state(self, state):
         self.commit(**{f.name: getattr(state, f.name) for f in fields(state)})
 
-    def import_autoeq(self):
-        path = filedialog.askopenfilename(title="Arquivo ParametricEQ.txt do AutoEq",
-                                          filetypes=[("Texto", "*.txt")])
-        if not path:
-            return
-        try:
-            filters = profiles.parse_autoeq(Path(path).read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as error:
-            popups.info(self.root, "Não consegui importar", str(error))
-            return
-        self.modify(profiles.replace(self.state.profiles[self.active()], extra=filters))
-
-    def parametric(self):
-        name = self.active()
-        current = "; ".join(f"{f.kind} {f.fc:g} {f.gain:g} {f.q:g}"
-                            for f in self.state.profiles[name].extra)
-        text = popups.ask_text(
-            self.root, "Filtros paramétricos",
-            "Separe por ';' no formato: TIPO frequência ganho Q\n"
-            "Tipos: PK, LSC, HSC. Exemplo: PK 3000 -2 2; LSC 90 3 0.7", current)
-        if text is None:
-            return
-        try:
-            filters = tuple(profiles.checked_filter(*part.split())
-                            for part in text.split(";") if part.strip())
-        except (TypeError, ValueError) as error:
-            popups.info(self.root, "Filtro inválido", str(error))
-            return
-        self.modify(profiles.replace(self.state.profiles[name], extra=filters))
-
-    def rule_device(self):
-        if self.device:
-            piece = apo.rule_key(self.device)
-            self.commit(device_rules={**self.state.device_rules, piece: self.active()}, auto=True)
-
-    def rule_program(self):
-        name = self.active()
-        program = ProgramPicker(self, name, system.open_programs()).ask()
-        if program:
-            self.commit(app_rules={**self.state.app_rules, program: name}, auto=True)
-
-    def clear_rules(self):
-        if popups.confirm(self.root, "Apagar todas as regras automáticas?", yes="Apagar"):
-            self.commit(device_rules={}, app_rules={})
-
     # ---------- áudio ----------
-    def preview(self, profile, offset=0.0):
+    def preview(self, profile, offset=0.0, plain=False):
+        """`plain` tira também equilíbrio, mono e som de caixa (teste de audição)."""
+        self.plain = plain
         self.previewing = None if profile is None else (profile, offset)
         self.apply()
 
     def apply(self):
         profile, offset = self.previewing or (self.state.profiles[self.active()], 0.0)
-        text = apo.render(profile, self.device, self.state.enabled or bool(self.previewing),
-                          "fifine" if self.state.mic else None, offset,
-                          self.state.strength / 100)
+        state = self.state
+        text = apo.render(
+            profile, self.device, state.enabled or bool(self.previewing),
+            (self.mic_name, state.mic_mode), offset, state.strength / 100,
+            balance=0 if self.plain else state.balance, mono=state.mono and not self.plain,
+            crossfeed=state.crossfeed and not self.plain)
         folder = apo.config_dir()
-        if (text, folder) == self.written and (not folder or apo.connected(folder)):
-            return
         try:
+            if (text, folder) == self.written and (not folder or apo.connected(folder)):
+                return
             if folder:
                 apo.write(folder, text)
             recovered = bool(self.write_error)
@@ -290,6 +238,14 @@ class App:
         self.night.set(profile.night)
         self.enabled.set(self.state.enabled)
         self.strength.set(self.state.strength)
+        self.balance.set(self.state.balance)
+        self.mono.set(self.state.mono)
+        self.crossfeed.set(self.state.crossfeed)
+        self.remember.set(self.state.remember)
+        self.mic_mode.set(self.state.mic_mode or "Sem tratamento")
+        self.curve.draw(profiles.filters_of(profile, self.state.strength / 100))
+        self.device_label.config(text=f"Tocando em: {self.device or 'nenhum aparelho'}")
+        self.mic_label.config(text=f"Em uso: {self.mic_name or 'nenhum microfone'}")
         self.auto.set(self.state.auto)
         apo_status = "Equalizer APO conectado." if apo.config_dir() else \
             "Equalizer APO NÃO instalado: o som ainda não muda."
@@ -298,20 +254,60 @@ class App:
                                 f"\n{self.write_error} {self.save_error}".rstrip())
 
     def tick(self):
-        device, program = system.default_device(), system.foreground_app() or self.program
-        if (device, program) != (self.device, self.program) or self.written is None:
-            before = self.active() if self.written else None
-            self.device, self.program = device, program
-            self.apply()
-            if self.active() != before:
-                self.refresh()
-                self.tray.update_menu()
-                if before:  # troca automática (não na abertura)
-                    self.toast.show(f"Modo: {self.active()}")
+        try:
+            device, program = system.default_device(), system.foreground_app() or self.program
+            if self.ticks % MIC_EVERY == 0:
+                self._read_mic()
+            self.ticks += 1
+            if (device, program) != (self.device, self.program) or self.written is None:
+                self._switch(device, program)
+            else:
+                self.apply()  # reconecta se outro programa reescreveu o config.txt
+            self._drain()
+        except Exception:  # um erro passageiro não pode parar a troca automática
+            log.exception("Falha no acompanhamento do áudio")
+        finally:
+            self.root.after(POLL_MS, self.tick)
+
+    def _device_key(self, device):
+        """Chave da memória; converte a chave curta usada antes."""
+        key, old = apo.device_pattern(device), apo.rule_key(device)
+        saved = self.state.devices
+        if key not in saved and old in saved:
+            kept = {k: v for k, v in saved.items() if k != old}
+            self.state = profiles.replace(self.state, devices={**kept, key: saved[old]})
+        return key
+
+    def _switch(self, device, program):
+        """Mudou a saída ou o programa em foco."""
+        first = self.written is None
+        before = None if first else self.active()
+        if device and device != self.device and self.state.remember:
+            key = self._device_key(device)
+            # Na abertura, só mantém o ajuste atual se for o mesmo aparelho (ou sem histórico).
+            if not first or key in self.state.devices or self.state.device not in ("", key):
+                self.close_dialogs(BlindCompare)
+                self.state = profiles.recall(self.state, key)
+        changed_device = device != self.device
+        self.device, self.program = device, program
+        if changed_device and device:
+            self.commit()  # aplica e guarda o som deste aparelho
         else:
-            self.apply()  # reconecta se outro programa reescreveu o config.txt
-        self._drain()
-        self.root.after(POLL_MS, self.tick)
+            self.apply()
+            self.refresh()
+        if before and self.active() != before:
+            self.toast.show(f"Modo: {self.active()}")
+        self.tray.update_menu()
+
+    def _read_mic(self):
+        name, muted = mic.default_name(), mic.is_muted()
+        if muted != self.muted:
+            self.show_mute(muted)
+        if name != self.mic_name:
+            self.mic_name = name
+            if self.written is not None:
+                self.apply()
+                self.refresh()
 
     def _drain(self):
         while not self.events.empty():

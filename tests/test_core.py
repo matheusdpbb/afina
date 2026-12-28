@@ -1,9 +1,10 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from afina import apo, demo, dsp, hearing, profiles
+from afina import apo, demo, dsp, hearing, hotkeys, mic, profiles
 from afina.dsp import Filter
 
 
@@ -28,13 +29,10 @@ class DspTest(unittest.TestCase):
 
 
 class ProfileTest(unittest.TestCase):
-    def test_app_rule_beats_device_rule(self):
-        state = profiles.default_state()
-        state = profiles.replace(state, app_rules={"spotify.exe": "Música"},
-                                 device_rules={"AirPods": "Filme"})
-        self.assertEqual(profiles.resolve(state, "Fones (AirPods)", "Spotify.exe"), "Música")
-        self.assertEqual(profiles.resolve(state, "Fones (AirPods)", "x.exe"), "Filme")
-        self.assertEqual(profiles.resolve(state, "Monitor", None), state.selected)
+    def test_program_rule_beats_selected_mode(self):
+        state = profiles.replace(profiles.default_state(), app_rules={"spotify.exe": "Música"})
+        self.assertEqual(profiles.resolve(state, "Spotify.exe"), "Música")
+        self.assertEqual(profiles.resolve(state, "x.exe"), state.selected)
 
     def test_adjusting_a_mode_goes_to_custom_and_keeps_original(self):
         state = profiles.default_state()
@@ -46,12 +44,13 @@ class ProfileTest(unittest.TestCase):
     def test_manual_mode_ignores_rules(self):
         state = profiles.replace(profiles.default_state(), auto=False,
                                  app_rules={"spotify.exe": "Música"})
-        self.assertEqual(profiles.resolve(state, "", "spotify.exe"), state.selected)
+        self.assertEqual(profiles.resolve(state, "spotify.exe"), state.selected)
 
     def test_save_and_load_round_trip(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "state.json"
-            state = profiles.replace(profiles.default_state(), mic=True)
+            state = profiles.replace(profiles.default_state(), mic_mode="Jogo", balance=3,
+                                     devices={"Echo": {"selected": "Voz"}})
             profiles.save(state, path)
             self.assertEqual(profiles.load(path), state)
 
@@ -77,7 +76,7 @@ class ProfileTest(unittest.TestCase):
 
 class ApoTest(unittest.TestCase):
     def test_render_limits_output_to_device_and_adds_mic(self):
-        text = apo.render(profiles.Profile(bass=4), "Fones (AirPods Pro)", mic="fifine")
+        text = apo.render(profiles.Profile(bass=4), "Fones (AirPods Pro)", mic=("fifine", "Reunião"))
         self.assertIn("Device: Fones AirPods Pro", text)
         self.assertIn("Fc 105 Hz", text)
         self.assertLess(text.index("Stage: pre-mix"), text.index("Preamp"))
@@ -88,6 +87,11 @@ class ApoTest(unittest.TestCase):
         text = apo.render(profiles.Profile(bass=4), "", enabled=False)
         self.assertNotIn("Filter", text)
         self.assertIn("Preamp: -4", text)
+
+    def test_windows_instance_number_is_ignored(self):
+        name = "Alto-falantes (4- Echo Dot-ABC)"
+        self.assertEqual(apo.device_pattern(name), "Alto-falantes Echo Dot-ABC")
+        self.assertEqual(apo.rule_key(name), "Echo Dot-ABC")
 
     def test_pattern_keeps_endpoint_and_adapter(self):
         self.assertEqual(apo.device_pattern("Alto-falantes (Realtek(R) Audio)"),
@@ -152,12 +156,12 @@ class UserModeTest(unittest.TestCase):
                 profiles.save_as(self.state, name)
 
     def test_saving_custom_names_it_and_moves_its_rules(self):
-        state = profiles.replace(self.state, device_rules={"AirPods": profiles.CUSTOM})
+        state = profiles.replace(self.state, devices={"AirPods": {"selected": profiles.CUSTOM}})
         saved = profiles.save_as(state, "Meu rock")
         self.assertEqual(saved.profiles["Meu rock"].bass, 4)
         self.assertNotIn(profiles.CUSTOM, saved.profiles)
         self.assertEqual(saved.selected, "Meu rock")
-        self.assertEqual(saved.device_rules, {"AirPods": "Meu rock"})
+        self.assertEqual(saved.devices["AirPods"]["selected"], "Meu rock")
 
     def test_deleting_removes_rules_and_falls_back_to_neutral(self):
         state = profiles.replace(profiles.save_as(self.state, "Meu rock"),
@@ -184,6 +188,112 @@ class StrengthTest(unittest.TestCase):
             path = Path(folder) / "state.json"
             profiles.save(profiles.replace(profiles.default_state(), strength=900), path)
             self.assertEqual(profiles.load(path).strength, profiles.MAX_STRENGTH)
+
+
+class DeviceMemoryTest(unittest.TestCase):
+    def test_each_device_gets_its_own_sound_back(self):
+        state = profiles.replace(profiles.default_state(), selected="Música", strength=150)
+        state = profiles.remember(state, "AirPods")
+        echo = profiles.recall(state, "Echo")  # nunca visto: não herda o ajuste do fone
+        self.assertEqual((echo.selected, echo.strength, echo.crossfeed), ("Neutro", 100, False))
+        back = profiles.recall(echo, "AirPods")
+        self.assertEqual((back.selected, back.strength), ("Música", 150))
+
+    def test_old_settings_are_migrated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "state.json"
+            profiles.save(profiles.default_state(), path)
+            data = json.loads(path.read_text(encoding="utf-8"))
+            for key in ("mic_mode", "devices"):
+                del data[key]
+            data.update(mic=True, device_rules={"AirPods": "Filme"})
+            path.write_text(json.dumps(data), encoding="utf-8")
+            state = profiles.load(path)
+        self.assertEqual(state.mic_mode, "Reunião")
+        self.assertEqual(state.devices["AirPods"]["selected"], "Filme")
+
+
+class BackupTest(unittest.TestCase):
+    def test_exported_modes_can_be_imported_without_replacing_presets(self):
+        state = profiles.save_as(profiles.customize(profiles.default_state(),
+                                                    profiles.Profile(bass=4)), "Meu rock")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "modos.json"
+            profiles.export_modes(state, path)
+            restored, count = profiles.import_modes(profiles.default_state(), path)
+        self.assertEqual((count, restored.profiles["Meu rock"].bass), (1, 4))
+
+    def test_restore_defaults_keeps_user_modes(self):
+        base = profiles.default_state()
+        changed = profiles.replace(base, strength=20, mono=True, selected="Meu",
+                                   profiles={**base.profiles, "Meu": profiles.Profile(),
+                                             "Música": profiles.Profile()})
+        state = profiles.restore_defaults(changed)
+        self.assertEqual(state.profiles["Música"], base.profiles["Música"])
+        self.assertIn("Meu", state.profiles)
+        self.assertEqual((state.strength, state.mono, state.selected), (100, False, "Neutro"))
+
+
+class ChannelTest(unittest.TestCase):
+    def test_balance_attenuates_the_opposite_side(self):
+        text = apo.render(profiles.Profile(), "Fones", balance=4)
+        self.assertIn("Channel: L\nPreamp: -4 dB", text)
+        self.assertIn("Channel: R\nPreamp: -4 dB", apo.render(profiles.Profile(), "F", balance=-4))
+
+    def test_mono_and_crossfeed_only_when_on(self):
+        plain = apo.render(profiles.Profile(), "Fones")
+        self.assertNotIn("Copy", plain)
+        self.assertIn("Copy: MONO=0.5*L+0.5*R", apo.render(profiles.Profile(), "F", mono=True))
+        self.assertIn("Delay: 0.3 ms", apo.render(profiles.Profile(), "F", crossfeed=True))
+        off = apo.render(profiles.Profile(), "F", enabled=False, mono=True, balance=5)
+        self.assertNotIn("Copy", off)
+        self.assertNotIn("Channel: L", off)
+
+
+class MicAndHotkeyTest(unittest.TestCase):
+    def test_every_voice_mode_has_headroom(self):
+        for name, filters in mic.PRESETS.items():
+            self.assertLessEqual(max(dsp.response_db(filters, f) for f in dsp.FREQUENCY_GRID)
+                                 + dsp.safe_preamp(filters), 0.0, name)
+
+    def test_parse_hotkeys(self):
+        self.assertEqual(hotkeys.parse("Alt+Q"), (1, ord("Q")))
+        self.assertEqual(hotkeys.parse("ctrl + shift + f5"), (6, 0x74))
+        for bad in ("Q", "Alt+", "Alt+QQ", "Super+Q", "Shift+Q"):
+            with self.assertRaises(ValueError):
+                hotkeys.parse(bad)
+
+
+class ReviewFixesTest(unittest.TestCase):
+    def test_each_device_keeps_its_own_custom_sound(self):
+        base = profiles.default_state()
+        phones = profiles.remember(profiles.customize(base, profiles.Profile(bass=4)), "Fone")
+        speaker = profiles.remember(
+            profiles.customize(profiles.recall(phones, "Caixa"), profiles.Profile(bass=-7)), "Caixa")
+        back = profiles.recall(speaker, "Fone")
+        self.assertEqual(back.profiles[profiles.CUSTOM].bass, 4)
+        saved = profiles.save_as(back, "Meu")
+        self.assertEqual(saved.devices["Caixa"]["selected"], profiles.CUSTOM)
+
+    def test_unbounded_values_are_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "modos.json"
+            for bad in ("1e9", "NaN"):
+                path.write_text('{"modes": {"x": {"gains": [0,0,0,0,0,0,0,0,0,0], "bass": %s,'
+                                ' "voice": 0, "treble": 0, "night": false, "extra": []}}}' % bad,
+                                encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    profiles.import_modes(profiles.default_state(), path)
+
+    def test_import_does_not_overwrite_a_mode_with_the_same_name(self):
+        base = profiles.default_state()
+        mine = profiles.replace(base, profiles={**base.profiles, "Meu": profiles.Profile(bass=1)})
+        other = profiles.replace(base, profiles={**base.profiles, "Meu": profiles.Profile(bass=2)})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "modos.json"
+            profiles.export_modes(other, path)
+            result, _ = profiles.import_modes(mine, path)
+        self.assertEqual((result.profiles["Meu"].bass, result.profiles["Meu (2)"].bass), (1, 2))
 
 
 class HearingTest(unittest.TestCase):
