@@ -50,6 +50,13 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 
 Não use o Peace ao mesmo tempo: os dois efeitos se somam.
 
+Para gerar um instalador que dispensa o Python (precisa do PyInstaller e do Inno Setup 6):
+
+```
+python -m pip install pyinstaller
+powershell -File installer\build.ps1
+```
+
 ## Atalhos
 
 | Atalho | Ação |

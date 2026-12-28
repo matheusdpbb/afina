@@ -5,7 +5,19 @@ from afina import system
 from afina.app import DATA, App
 
 
+def check():
+    """Confere, no .exe, as partes carregadas só na hora do uso."""
+    import pyaudiowpatch  # noqa: F401
+    from afina import rooms
+    from pycaw.pycaw import AudioUtilities
+    AudioUtilities.GetSpeakers()
+    rooms.tour(rooms.numpy.ones((4, 7)))
+
+
 def main():
+    if "--verificar" in sys.argv:
+        check()
+        return
     DATA.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=DATA / "afina.log", level=logging.WARNING,
                         format="%(asctime)s %(levelname)s %(message)s")
