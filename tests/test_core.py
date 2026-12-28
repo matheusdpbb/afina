@@ -39,7 +39,7 @@ class ProfileTest(unittest.TestCase):
         changed = profiles.customize(state, profiles.Profile(bass=5))
         self.assertEqual(changed.selected, "Personalizado")
         self.assertEqual(changed.profiles["Música"], state.profiles["Música"])
-        self.assertFalse(changed.auto)
+        self.assertTrue(changed.auto)
 
     def test_manual_mode_ignores_rules(self):
         state = profiles.replace(profiles.default_state(), auto=False,
@@ -399,7 +399,7 @@ class AdjustTest(unittest.TestCase):
     def test_changing_what_the_rule_controls_takes_over_what_is_playing(self):
         state = profiles.adjust(self.state, "jogo.exe", {"surround": False})
         self.assertEqual((state.auto, state.selected, state.surround, state.room, state.strength),
-                         (False, "Jogo", False, "gsx-", 120))
+                         (True, "Jogo", False, "gsx-", 120))
 
     def test_without_a_rule_only_the_change_is_applied(self):
         state = profiles.adjust(self.state, "outro.exe", {"surround": True})

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pystray
 
-from . import apo, demo, dsp, hotkeys, logo, mic, popups, profiles, system, view
-from .actions import MicActions, ModeActions, SettingsActions
+from . import apo, demo, dsp, hotkeys, logo, mic, popups, profiles, programs, rules, system, view
+from .actions import MicActions, ModeActions, RuleActions, SettingsActions
 from .dialogs import BlindCompare, HearingWizard, ProgramPicker, RoomDuel, SoundDuel
 from .extras import ExtraActions
 from .features import FeatureActions
@@ -24,7 +24,7 @@ EVENTS_MS = 30
 log = logging.getLogger("Afina")
 
 
-class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions):
+class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions):
     def __init__(self, hidden: bool):
         view.enable_dpi_awareness()
         logo.set_app_id()
@@ -42,6 +42,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
             self.state, warning = profiles.default_state(), str(error)
         self.events = queue.Queue()  # bandeja e atalhos rodam fora da thread do Tk
         self.device, self.program, self.previewing, self.written = "", None, None, None
+        self.paused = None  # programa cuja regra o usuário contrariou à mão
         self.save_error = self.write_error = ""
         self.held, self.before_hold, self.plain = False, None, False
         self.mic_name, self.muted, self.ticks = "", None, 0
@@ -112,6 +113,8 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
     def hide(self):
         self.hold_original(False)
         self.combo.close()
+        for combo in self.rule_combos:
+            combo.close()
         self.close_dialogs()
         self.root.withdraw()
 
@@ -142,7 +145,15 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
         self.tray.update_menu()
 
     def active(self) -> str:
-        return profiles.resolve(self.state, self.program)
+        return profiles.resolve(self.state, self.rule_app())
+
+    def rule_app(self):
+        """Programa cuja regra vale agora; None enquanto o ajuste manual manda."""
+        return None if self.program == self.paused else self.program
+
+    def pause_rule(self):
+        if self.state.auto and self.rule_app() in self.state.app_rules:
+            self.paused = self.program
 
     def commit(self, **changes):
         self.state = profiles.replace(self.state, **changes)
@@ -160,10 +171,12 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
         self.tray.update_menu()
 
     def add_profile(self, name, profile):
-        self.commit(profiles={**self.state.profiles, name: profile}, selected=name, auto=False)
+        self.pause_rule()
+        self.commit(profiles={**self.state.profiles, name: profile}, selected=name)
 
-    def select(self, name):  # escolha manual desliga o automático
-        self.commit(selected=name, auto=False)
+    def select(self, name):  # escolha manual vale até trocar de programa
+        self.pause_rule()
+        self.commit(selected=name)
 
     def toggle(self):
         self.commit(enabled=not self.state.enabled)
@@ -176,10 +189,13 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
 
     def shown(self):
         """O que está valendo agora, com a regra do programa por cima."""
-        return profiles.effective(self.state, self.program)
+        return profiles.effective(self.state, self.rule_app())
 
     def adjust(self, **changes):
-        self.commit_state(profiles.adjust(self.state, self.program, changes))
+        state = profiles.adjust(self.state, self.rule_app(), changes)
+        if set(changes) & set(profiles.RULE_FIELDS):
+            self.pause_rule()
+        self.commit_state(state)
 
     def toggle_surround(self):
         if not apo.has_surround(apo.config_dir()):
@@ -234,7 +250,8 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
         if updated == self.state.profiles[self.active()]:
             return
         state = profiles.customize(self.state, updated)
-        self.commit(profiles=state.profiles, selected=state.selected, auto=state.auto)
+        self.pause_rule()
+        self.commit(profiles=state.profiles, selected=state.selected)
 
     def commit_state(self, state):
         self.commit(**{f.name: getattr(state, f.name) for f in fields(state)})
@@ -248,7 +265,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
 
     def apply(self):
         profile, offset = self.previewing or (self.state.profiles[self.active()], 0.0)
-        state = profiles.effective(self.state, self.program)
+        state = profiles.effective(self.state, self.rule_app())
         folder = apo.config_dir()
         surround = state.surround and not (self.plain or self.held) and apo.has_surround(folder)
         text = apo.render(
@@ -286,7 +303,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
             var.set(getattr(profile, key))
         self.night.set(profile.night)
         self.enabled.set(self.state.enabled)
-        shown = profiles.effective(self.state, self.program)
+        shown = profiles.effective(self.state, self.rule_app())
         self.strength.set(shown.strength)
         for field_name in ("boost", "dialog", "ambient", "wet"):
             getattr(self, field_name).set(getattr(shown, field_name))
@@ -305,6 +322,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
         self.device_label.config(text=f"Tocando em: {self.device or 'nenhum aparelho'}")
         self.mic_label.config(text=f"Em uso: {self.mic_name or 'nenhum microfone'}")
         self.auto.set(self.state.auto)
+        programs.refresh(self)
         apo_status = "Equalizer APO conectado." if apo.config_dir() else \
             "Equalizer APO NÃO instalado: o som ainda não muda."
         self.status.config(text=f"{apo_status}\nSaída: {self.device or 'desconhecida'}.\n"
@@ -313,7 +331,9 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
 
     def tick(self):
         try:
-            device, program = system.default_device(), system.foreground_app() or self.program
+            device, program = system.default_device(), system.foreground_app()
+            if not program or program in system.SHELL:  # barra de tarefas e menu não contam
+                program = self.program
             if self.ticks % MIC_EVERY == 0:
                 self._read_mic()
                 self.watch_listening()
@@ -348,6 +368,8 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
                 self.close_dialogs(BlindCompare)
                 self.state = profiles.recall(self.state, key)
         changed_device = device != self.device
+        if program != self.program:
+            self.paused = None
         self.device, self.program = device, program
         if changed_device and device:
             self.commit()  # aplica e guarda o som deste aparelho
@@ -355,7 +377,9 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions
             self.apply()
             self.refresh()
         if before and self.active() != before:
-            self.toast.show(f"Modo: {self.active()}")
+            ruled = self.state.auto and self.program in self.state.app_rules
+            origin = f"{rules.display_name(self.program)}: " if ruled else "Modo: "
+            self.toast.show(origin + self.active())
         self.tray.update_menu()
 
     def _read_mic(self):

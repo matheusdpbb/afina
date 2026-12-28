@@ -6,7 +6,7 @@ import winsound
 from pathlib import Path
 from tkinter import filedialog
 
-from . import hotkeys, mic, popups, profiles, system
+from . import hotkeys, mic, popups, profiles, rules, system
 from .dialogs import BlindCompare, ProgramPicker
 
 RECORDING = Path(tempfile.gettempdir()) / "afina-voz.wav"
@@ -66,17 +66,37 @@ class ModeActions:
             return
         self.modify(profiles.replace(self.state.profiles[name], extra=filters))
 
-    def rule_program(self):
-        name = self.active()
-        program = ProgramPicker(self, name, system.open_programs()).ask()
-        if program:  # a regra guarda o modo e o surround como estão agora
-            sound = {f: getattr(self.shown(), f) for f in profiles.RULE_FIELDS}
-            self.commit(app_rules={**self.state.app_rules, program: name},
-                        app_sound={**self.state.app_sound, program: sound}, auto=True)
 
-    def clear_rules(self):
-        if popups.confirm(self.root, "Apagar as regras por programa?", yes="Apagar"):
-            self.commit(app_rules={}, app_sound={})
+class RuleActions:
+    def add_current_rule(self):
+        if self.program:
+            self._add_rule(self.program)
+
+    def add_other_rule(self):
+        program = ProgramPicker(self, system.open_programs()).ask()
+        if program:
+            self._add_rule(program)
+
+    def _add_rule(self, exe):
+        exe = exe.lower()
+        if exe in self.state.app_rules:
+            self.toast.show(f"{rules.display_name(exe)} já está na lista")
+            return
+        mode = self.state.selected if self.state.selected != profiles.CUSTOM else "Neutro"
+        self._change_rules(rules.add(self.state, exe, mode))
+
+    def set_rule_mode(self, exe, mode):
+        self._change_rules(rules.set_mode(self.state, exe, mode))
+
+    def set_rule_surround(self, exe, choice):
+        self._change_rules(rules.set_surround(self.state, exe, choice))
+
+    def remove_rule(self, exe):
+        self._change_rules(rules.remove(self.state, exe))
+
+    def _change_rules(self, state):
+        self.paused = None  # mexeu nas regras: quer vê-las valendo
+        self.commit_state(state)
 
 
 class SettingsActions:

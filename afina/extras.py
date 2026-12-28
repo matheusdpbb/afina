@@ -9,7 +9,8 @@ class ExtraActions:
         self.listen_timer, self.warned_call = listening.ListenTimer(), False
 
     def apply_scene(self, name):
-        self.commit(auto=False, **profiles.SCENES[name])
+        self.pause_rule()
+        self.commit(**profiles.SCENES[name])
         self.toast.show(f"Cena: {name}")
 
     def watch_listening(self):

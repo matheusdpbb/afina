@@ -21,7 +21,8 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 
 **No dia a dia**
 - Cada aparelho de saída lembra o próprio som. Um aparelho novo começa em Neutro.
-- Modo e surround por programa: por exemplo, ligado no jogo e desligado no tocador de música.
+- Aba **Programas**: escolha o modo e o surround de cada programa. Mudar o som à mão vale até
+  você trocar de programa.
 - Aviso quando o fone Bluetooth cai para a qualidade de chamada, e após 1 hora em volume alto.
 - Aviso no canto da tela quando algo muda por atalho ou automaticamente.
 - Fica na bandeja; fechar a janela não encerra.
@@ -74,24 +75,6 @@ python -m pip install pyinstaller
 powershell -File installer\build.ps1
 ```
 
-## 7.1 em jogos (opcional e experimental)
-
-Fones comuns se apresentam ao Windows como estéreo, então o jogo não envia os 7.1 canais. O
-[Voicemeeter](https://vb-audio.com/Voicemeeter/) (donationware, da VB-Audio) cria um aparelho
-virtual que aceita 7.1. O instalador do Afina oferece essa instalação, desmarcada.
-
-**O Afina ainda não configura nem testou esse caminho.** A instalação troca a saída padrão do
-Windows: enquanto não configurar, volte para o seu fone em Configurações > Som, ou ficará sem
-áudio. Depois de reiniciar, o caminho manual é:
-
-1. No *Device Selector* do Equalizer APO, marque **Voicemeeter Input** e reinicie.
-2. No painel de Som do Windows, configure o **Voicemeeter Input** como **7.1** e use-o como
-   saída padrão.
-3. No Voicemeeter, escolha o seu fone em **A1** e deixe o programa aberto.
-
-Há um atraso a mais no som, mais perceptível em Bluetooth. Só ajuda em jogos e filmes que
-entregam 7.1; em música não muda nada.
-
 ## Atalhos
 
 | Atalho | Ação |
@@ -120,6 +103,8 @@ Para desfazer: saia do Afina e copie `config.txt.antes-do-afina` por cima de `co
 
 ## Limites
 
+- O surround é virtual, a partir do que o programa entrega. Fones comuns se apresentam como
+  estéreo, então o jogo não envia 7.1 canais.
 - O aperte para falar pode não perceber a tecla quando o programa em foco roda como
   administrador. Se o Afina for encerrado à força, o microfone continua mudo.
 - O selo "No ar" usa o registro de privacidade do Windows; um programa que fica sempre ouvindo

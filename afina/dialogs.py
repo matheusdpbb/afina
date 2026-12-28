@@ -6,7 +6,7 @@ import winsound
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from . import apo, demo, dsp, duel, hearing, popups, profiles
+from . import apo, demo, dsp, duel, hearing, popups, profiles, rules
 from .dropdown import simple
 from .widgets import button, button_grid, icon
 
@@ -239,17 +239,17 @@ class HearingWizard(popups.Window):
 class ProgramPicker(popups.Window):
     """Escolhe um dos programas abertos; devolve o .exe em `result`."""
 
-    def __init__(self, app, mode, programs):
+    def __init__(self, app, programs):
         super().__init__(app.root, "Programa")
         self.app, self.result = app, None
         body = self.body
-        ttk.Label(body, text=f"Usar o modo '{mode}' quando este programa estiver na frente:",
+        ttk.Label(body, text="Escolha o programa. O modo você define na lista.",
                   wraplength=self.px(360)).pack(anchor="w", pady=(0, self.px(8)))
         self.tree = ttk.Treeview(body, show="tree", height=10, selectmode="browse")
         self.tree.column("#0", width=self.px(380))
         self.tree.pack(fill="x")
         for exe, title in programs:
-            self.tree.insert("", "end", iid=exe, text=f"{exe}  —  {title[:40]}")
+            self.tree.insert("", "end", iid=exe, text=f"{rules.display_name(exe)}  —  {title[:40]}")
         self.tree.bind("<Double-1>", lambda _: self.accept())
         self.bind("<Return>", lambda _: self.accept())
         buttons = ttk.Frame(body)
@@ -327,7 +327,8 @@ class RoomDuel(popups.Window):
             return
         app = self.app
         self.close()
-        app.commit(room=winner, surround=True, auto=False)
+        app.pause_rule()
+        app.commit(room=winner, surround=True)
         popups.info(app.root, "Sala escolhida", profiles.ROOMS[winner])
 
     def close(self):

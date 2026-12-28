@@ -116,6 +116,9 @@ def foreground_app() -> str | None:
 
 
 HIDDEN_HOSTS = {"applicationframehost.exe", "textinputhost.exe", "explorer.exe"}
+# Janelas do próprio Windows: passar por elas não conta como trocar de programa.
+SHELL = HIDDEN_HOSTS | {"shellexperiencehost.exe", "searchhost.exe", "shellhost.exe",
+                        "startmenuexperiencehost.exe"}
 ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 

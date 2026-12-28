@@ -109,7 +109,7 @@ def filters_of(p: Profile, strength: float = 1.0):
 def customize(state: State, updated: Profile) -> State:
     """Ajustes vão para o Personalizado; os modos salvos não mudam."""
     return replace(state, profiles={**state.profiles, CUSTOM: updated},
-                   selected=CUSTOM, auto=False)
+                   selected=CUSTOM)
 
 
 def is_builtin(name: str) -> bool:
@@ -134,7 +134,7 @@ def save_as(state: State, name: str) -> State:
     current = state.profiles[CUSTOM]
     kept = {n: p for n, p in state.profiles.items() if n != CUSTOM}
     rules = {key: name if value == CUSTOM else value for key, value in state.app_rules.items()}
-    return replace(state, profiles={**kept, name: current}, selected=name, auto=False,
+    return replace(state, profiles={**kept, name: current}, selected=name,
                    devices=_replace_in_devices(state.devices, CUSTOM, name, asdict(current)),
                    app_rules=rules)
 
@@ -180,19 +180,19 @@ def effective(state: State, app: str | None) -> State:
 
 def adjust(state: State, app: str | None, changes: dict) -> State:
     """Aplica o que o usuário mexeu. Se uma regra controla isso, o que está tocando vira o
-    estado escolhido e o "Por programa" desliga; senão a regra desfaria a mudança."""
+    estado escolhido; quem chama pausa a regra, senão ela desfaria a mudança."""
     shown = effective(state, app)
     ruled = state.auto and state.app_rules.get((app or "").lower()) in state.profiles
     if not ruled or not set(changes) & set(RULE_FIELDS):
         return replace(state, **changes)
-    return replace(shown, selected=state.app_rules[app.lower()], auto=False, **changes)
+    return replace(shown, selected=state.app_rules[app.lower()], **changes)
 
 
 def restore_defaults(state: State) -> State:
     """Modos de fábrica e ajustes voltam ao original; os modos do usuário ficam."""
     factory = default_state()
     mine = {n: p for n, p in state.profiles.items() if not is_builtin(n) and n != CUSTOM}
-    return replace(factory, profiles={**factory.profiles, **mine}, auto=False)
+    return replace(factory, profiles={**factory.profiles, **mine})
 
 
 def export_modes(state: State, path: Path) -> None:
