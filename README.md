@@ -74,6 +74,24 @@ python -m pip install pyinstaller
 powershell -File installer\build.ps1
 ```
 
+## 7.1 em jogos (opcional e experimental)
+
+Fones comuns se apresentam ao Windows como estéreo, então o jogo não envia os 7.1 canais. O
+[Voicemeeter](https://vb-audio.com/Voicemeeter/) (donationware, da VB-Audio) cria um aparelho
+virtual que aceita 7.1. O instalador do Afina oferece essa instalação, desmarcada.
+
+**O Afina ainda não configura nem testou esse caminho.** A instalação troca a saída padrão do
+Windows: enquanto não configurar, volte para o seu fone em Configurações > Som, ou ficará sem
+áudio. Depois de reiniciar, o caminho manual é:
+
+1. No *Device Selector* do Equalizer APO, marque **Voicemeeter Input** e reinicie.
+2. No painel de Som do Windows, configure o **Voicemeeter Input** como **7.1** e use-o como
+   saída padrão.
+3. No Voicemeeter, escolha o seu fone em **A1** e deixe o programa aberto.
+
+Há um atraso a mais no som, mais perceptível em Bluetooth. Só ajuda em jogos e filmes que
+entregam 7.1; em música não muda nada.
+
 ## Atalhos
 
 | Atalho | Ação |

@@ -33,4 +33,6 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Afina"; Flags: uninsdeletevalue
 
 [Run]
+; Não é redistribuído: o winget baixa do fabricante (VB-Audio, donationware). Vem desmarcado.
+Filename: "{cmd}"; Parameters: "/c winget install --id VB-Audio.Voicemeeter -e & pause"; Description: "Instalar o Voicemeeter (7.1 em jogos, experimental: pede administrador, reinício e troca a saída padrão)"; Flags: postinstall skipifsilent unchecked
 Filename: "{app}\Afina.exe"; Description: "Abrir o Afina"; Flags: nowait postinstall skipifsilent
