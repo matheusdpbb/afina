@@ -53,7 +53,7 @@ def equalizer(app, page, px):
     _bar(app, grid, "boost", "Volume extra", (0, profiles.MAX_BOOST), px)
     app.boost_warning = ttk.Label(mode_card, style="Caption.TLabel", wraplength=px(480))
     app.boost_warning.pack(anchor="w")
-    hold = button(app, mode_card, "Segure para ouvir o som original", "ouvir", None, px)
+    hold = button(app, mode_card, "Segure para ouvir o som original (desliga o surround)", "ouvir", None, px)
     hold.pack(fill="x", pady=(px(4), 0))
     for sequence in ("<ButtonPress-1>", "<KeyPress-space>"):
         hold.bind(sequence, lambda _: app.hold_original(True))

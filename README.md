@@ -26,7 +26,7 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 - Fica na bandeja; fechar a janela não encerra.
 
 **Conferir o resultado**
-- Segurar um botão para ouvir o som original.
+- Segurar um botão para ouvir o som original (o surround também é desligado enquanto segura).
 - Comparar dois modos às cegas, no mesmo volume.
 - Teste de audição que monta um modo para o seu ouvido (não é exame médico).
 
