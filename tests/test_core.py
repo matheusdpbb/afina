@@ -380,7 +380,10 @@ class SceneTest(unittest.TestCase):
     def test_scenes_use_known_modes_and_rooms(self):
         for scene in profiles.SCENES.values():
             self.assertIn(scene["selected"], profiles.default_state().profiles)
-            self.assertIn(scene["room"], profiles.ROOMS)
+            self.assertIn(scene.get("room", profiles.State().room), profiles.ROOMS)
+
+    def test_music_scene_leaves_the_surround_as_the_user_set_it(self):
+        self.assertFalse({"surround", "room"} & set(profiles.SCENES["Música"]))
 
 
 class AdjustTest(unittest.TestCase):

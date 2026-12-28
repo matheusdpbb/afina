@@ -111,8 +111,8 @@ def surround(app, page, px, open_rooms):
     scenes = card(page, "Cenas", px)
     button_grid(app, scenes, [(name, SCENE_ICONS[name], lambda n=name: app.apply_scene(n))
                               for name in profiles.SCENES], px, columns=len(profiles.SCENES))
-    caption(scenes, "Um clique ajusta modo, sala, diálogo e ambiente. Para uma cena ligar sozinha "
-                    "num programa, escolha a cena e crie a regra em Ferramentas.", px)
+    caption(scenes, "Filme e Jogo ligam o surround e trocam a sala. Música não mexe neles. Para uma cena "
+                    "ligar sozinha num programa, escolha a cena e crie a regra em Ferramentas.", px)
     if not installed:
         for widget in (toggle, combo.button, choose, *bars):
             widget.state(["disabled"])

@@ -29,8 +29,8 @@ SCENES = {
               "dialog": 3, "ambient": 2, "wet": 100},
     "Jogo": {"selected": "Jogo", "surround": True, "room": "gsx-", "strength": 100,
              "dialog": 0, "ambient": 3, "wet": 100},
-    "Música": {"selected": "Música", "surround": False, "room": "atmos-", "strength": 100,
-               "dialog": 0, "ambient": 0, "wet": 100},
+    # Não mexe no surround nem na sala: ouvir música com ou sem é gosto de cada um.
+    "Música": {"selected": "Música", "strength": 100, "dialog": 0, "ambient": 0, "wet": 100},
 }
 MAX_IMPORT_BYTES = 1_000_000
 MAX_EXTRA_FILTERS, MAX_NAME = 40, 40
