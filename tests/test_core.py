@@ -344,6 +344,10 @@ class BoostAndLevelsTest(unittest.TestCase):
         self.assertIn("Preamp: 6.00 dB", apo.render(profiles.Profile(), "F", boost=6))
         self.assertIn("Preamp: 0.00 dB", apo.render(profiles.Profile(), "F", enabled=False, boost=6))
 
+    def test_level_boosts_keep_full_headroom(self):
+        text = apo.render(profiles.Profile(), "F", surround=True, dialog=9, ambient=2)
+        self.assertIn("Preamp: -9.00 dB", text)
+
     def test_surround_strength_mixes_with_dry_sound(self):
         text = apo.render(profiles.Profile(), "F", surround=True, wet=75)
         self.assertLess(text.index("Copy: DRYL=L DRYR=R"), text.index("afina_hesuvi"))
@@ -377,6 +381,26 @@ class SceneTest(unittest.TestCase):
         for scene in profiles.SCENES.values():
             self.assertIn(scene["selected"], profiles.default_state().profiles)
             self.assertIn(scene["room"], profiles.ROOMS)
+
+
+class AdjustTest(unittest.TestCase):
+    def setUp(self):
+        rule = {"surround": True, "room": "gsx-", "strength": 120}
+        self.state = profiles.replace(profiles.default_state(), app_rules={"jogo.exe": "Jogo"},
+                                      app_sound={"jogo.exe": rule})
+
+    def test_unrelated_change_does_not_save_the_rule_into_the_state(self):
+        state = profiles.adjust(self.state, "jogo.exe", {"mono": True})
+        self.assertEqual((state.mono, state.surround, state.auto), (True, False, True))
+
+    def test_changing_what_the_rule_controls_takes_over_what_is_playing(self):
+        state = profiles.adjust(self.state, "jogo.exe", {"surround": False})
+        self.assertEqual((state.auto, state.selected, state.surround, state.room, state.strength),
+                         (False, "Jogo", False, "gsx-", 120))
+
+    def test_without_a_rule_only_the_change_is_applied(self):
+        state = profiles.adjust(self.state, "outro.exe", {"surround": True})
+        self.assertEqual((state.auto, state.selected, state.surround), (True, "Neutro", True))
 
 
 class ListeningTest(unittest.TestCase):

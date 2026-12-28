@@ -55,7 +55,7 @@ class BlindCompare(popups.Window):
         if not self.order:
             return
         chosen = [self.app.state.profiles[n] for n in self.order]
-        filters = [profiles.filters_of(p, self.app.state.strength / 100) for p in chosen]
+        filters = [profiles.filters_of(p, self.app.shown().strength / 100) for p in chosen]
         offsets = dsp.matched_offsets(filters[0], dsp.safe_preamp(filters[0]),
                                       filters[1], dsp.safe_preamp(filters[1]))
         self.stop()

@@ -80,7 +80,7 @@ def render(profile: Profile, device: str, enabled: bool = True,
     crossfeed = crossfeed and not surround  # o surround já mistura os lados
     headroom = CROSSFEED_DB if crossfeed and enabled else 0.0
     if enabled and surround:  # reforçar caixas pede folga
-        headroom -= max(dialog, ambient, 0) / 2
+        headroom -= max(dialog, ambient, 0)
     headroom += boost if enabled else 0.0
     # Desligado mantém o preamp, para o volume não saltar.
     # pre-mix: nos AirPods (Bluetooth) a etapa post-mix não altera o sinal.

@@ -173,6 +173,16 @@ def effective(state: State, app: str | None) -> State:
     return replace(state, **{name: saved[name] for name in RULE_FIELDS if name in saved})
 
 
+def adjust(state: State, app: str | None, changes: dict) -> State:
+    """Aplica o que o usuário mexeu. Se uma regra controla isso, o que está tocando vira o
+    estado escolhido e o "Por programa" desliga; senão a regra desfaria a mudança."""
+    shown = effective(state, app)
+    ruled = state.auto and state.app_rules.get((app or "").lower()) in state.profiles
+    if not ruled or not set(changes) & set(RULE_FIELDS):
+        return replace(state, **changes)
+    return replace(shown, selected=state.app_rules[app.lower()], auto=False, **changes)
+
+
 def restore_defaults(state: State) -> State:
     """Modos de fábrica e ajustes voltam ao original; os modos do usuário ficam."""
     factory = default_state()

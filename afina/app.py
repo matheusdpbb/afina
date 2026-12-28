@@ -81,7 +81,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
             item("Ligado", self.post(self.toggle), checked=lambda _: self.state.enabled),
             item("Perfil", pystray.Menu(choices)),
             item("Surround virtual", self.post(self.toggle_surround),
-                 checked=lambda _: self.state.surround),
+                 checked=lambda _: self.shown().surround),
             item("Microfone mudo", self.post(self.toggle_mute), checked=lambda _: bool(self.muted)),
             item("Iniciar com o Windows",
                  self.post(self.toggle_autostart),
@@ -159,17 +159,25 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
         self.select(names[(names.index(self.active()) + 1) % len(names)])
         self.toast.show(f"Modo: {self.active()}")
 
+    def shown(self):
+        """O que está valendo agora, com a regra do programa por cima."""
+        return profiles.effective(self.state, self.program)
+
+    def adjust(self, **changes):
+        self.commit_state(profiles.adjust(self.state, self.program, changes))
+
     def toggle_surround(self):
         if not apo.has_surround(apo.config_dir()):
             self.toast.show("HeSuVi não instalado")
             return
-        self.commit(surround=not self.state.surround)
-        self.toast.show("Surround ligado" if self.state.surround else "Surround desligado")
+        wanted = not self.shown().surround
+        self.adjust(surround=wanted)
+        self.toast.show("Surround ligado" if wanted else "Surround desligado")
 
     def set_strength(self):
-        if self.strength.get() != self.state.strength:
+        if self.strength.get() != self.shown().strength:
             self.close_dialogs(BlindCompare)  # o volume igualado valia para a intensidade antiga
-            self.commit(strength=self.strength.get())
+            self.adjust(strength=self.strength.get())
 
     def hold_original(self, held):
         """Enquanto o botão está apertado, toca sem efeito, no mesmo volume percebido."""
@@ -181,23 +189,23 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
             self.apply()
             return
         self.before_hold = (self.previewing, self.plain)
-        filters = profiles.filters_of(self.state.profiles[self.active()], self.state.strength / 100)
+        state = self.shown()
+        filters = profiles.filters_of(state.profiles[self.active()], state.strength / 100)
         _, offset = dsp.matched_offsets(filters, dsp.safe_preamp(filters), [], 0.0)
+        if state.surround and apo.has_surround(apo.config_dir()):
+            offset -= max(state.dialog, state.ambient, 0)  # mesma folga do som processado
         self.preview(profiles.Profile(), offset)
 
     def options(self):
         mode = self.mic_mode.get()
-        sound = {"surround": self.surround.get(), "crossfeed": self.crossfeed.get(),
-                 "room": next(k for k, v in profiles.ROOMS.items() if v == self.room.get()),
-                 **{name: getattr(self, name).get() for name in ("boost", "dialog", "ambient", "wet")}}
-        shown = profiles.effective(self.state, self.program)
-        # Mexer no que veio de uma regra desliga o "Por programa", senão a regra desfaz na hora.
-        overridden = any(getattr(shown, k) != v and getattr(self.state, k) != getattr(shown, k)
-                         for k, v in sound.items() if k in profiles.RULE_FIELDS)
-        self.commit(enabled=self.enabled.get(), auto=self.auto.get() and not overridden,
-                    remember=self.remember.get(), balance=self.balance.get(), mono=self.mono.get(),
-                    hearing_alert=self.hearing_alert.get(),
-                    mic_mode=mode if mode in mic.PRESETS else "", **sound)
+        values = {"mic_mode": mode if mode in mic.PRESETS else "",
+                  "room": next(k for k, v in profiles.ROOMS.items() if v == self.room.get()),
+                  **{name: getattr(self, name).get() for name in (
+                      "enabled", "auto", "remember", "balance", "mono", "hearing_alert",
+                      "surround", "crossfeed", "boost", "dialog", "ambient", "wet")}}
+        shown = self.shown()
+        # Só o que o usuário mexeu: o resto pode estar vindo de uma regra.
+        self.adjust(**{k: v for k, v in values.items() if v != getattr(shown, k)})
 
     def edit(self):
         name = self.active()
@@ -232,7 +240,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
             (self.mic_name, state.mic_mode), offset, state.strength / 100,
             balance=0 if self.plain else state.balance, mono=state.mono and not self.plain,
             crossfeed=state.crossfeed and not self.plain, surround=surround, room=state.room,
-            boost=0 if self.previewing else state.boost, wet=state.wet,
+            boost=0 if self.plain else state.boost, wet=state.wet,
             dialog=state.dialog, ambient=state.ambient)
         folder = apo.config_dir()
         try:

@@ -70,7 +70,7 @@ class ModeActions:
         name = self.active()
         program = ProgramPicker(self, name, system.open_programs()).ask()
         if program:  # a regra guarda o modo e o surround como estão agora
-            sound = {f: getattr(self.state, f) for f in profiles.RULE_FIELDS}
+            sound = {f: getattr(self.shown(), f) for f in profiles.RULE_FIELDS}
             self.commit(app_rules={**self.state.app_rules, program: name},
                         app_sound={**self.state.app_sound, program: sound}, auto=True)
 
