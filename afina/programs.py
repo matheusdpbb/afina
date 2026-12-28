@@ -1,23 +1,21 @@
-"""Aba Programas: a lista das regras, editável no próprio lugar."""
+"""Troca por programa: a lista das regras, editável no próprio lugar."""
 import tkinter as tk
 from tkinter import ttk
 
 from . import apo, profiles, rules
 from .dropdown import simple
-from .widgets import button, card, caption, icon, switch
+from .widgets import button, button_grid, caption, card, icon, switch
 
-LIST_HEIGHT = 250
+LIST_HEIGHT = 150
 COLUMNS = (("Programa", 150), ("Modo", 140), ("Surround", 120))
 
 
 def build(app, page, px):
-    top = card(page, "Troca automática", px)
-    switch(top, "Trocar o som conforme o programa na frente", app.auto, app.options, px)
-    app.rule_status = caption(top, "", px)
-
-    box = card(page, "Seus programas", px)
+    box = card(page, "Troca por programa", px)
+    switch(box, "Trocar o som conforme o programa na frente", app.auto, app.options, px)
+    app.rule_status = caption(box, "", px)
     header = ttk.Frame(box)
-    header.pack(fill="x")
+    header.pack(fill="x", pady=(px(8), 0))
     for column, (title, width) in enumerate(COLUMNS):
         header.columnconfigure(column, minsize=px(width))
         ttk.Label(header, text=title, style="Caption.TLabel").grid(row=0, column=column, sticky="w")
@@ -50,12 +48,10 @@ def build(app, page, px):
     canvas.bind("<Leave>", lambda _: canvas.unbind_all("<MouseWheel>"))
     app.rule_canvas, app.rule_shown, app.rule_combos = canvas, None, []
 
-    app.add_current = button(app, box, "Adicionar", "programa", app.add_current_rule, px)
-    app.add_current.pack(fill="x", pady=(px(6), 0))
-    button(app, box, "Escolher outro programa", "digitar", app.add_other_rule, px).pack(
-        fill="x", pady=(px(6), 0))
-    caption(box, "A regra vale enquanto o programa está na frente. Nos outros, vale o modo que "
-                 "você escolheu na aba Som.", px)
+    app.add_current, _ = button_grid(app, box, [
+        ("Adicionar", "programa", app.add_current_rule),
+        ("Outro programa", "digitar", app.add_other_rule)], px)
+    caption(box, "A regra vale enquanto o programa está na frente.", px)
     app.px = px
 
 

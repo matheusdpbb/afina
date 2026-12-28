@@ -21,7 +21,7 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 
 **No dia a dia**
 - Cada aparelho de saída lembra o próprio som. Um aparelho novo começa em Neutro.
-- Aba **Programas**: escolha o modo e o surround de cada programa. Mudar o som à mão vale até
+- Em **Ferramentas**, **Troca por programa**: escolha o modo e o surround de cada programa. Mudar o som à mão vale até
   você trocar de programa.
 - Aviso quando o fone Bluetooth cai para a qualidade de chamada, e após 1 hora em volume alto.
 - Aviso no canto da tela quando algo muda por atalho ou automaticamente.

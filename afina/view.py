@@ -72,17 +72,17 @@ def build(app, open_compare, open_hearing, open_rooms, open_duel) -> None:
     tabs = ttk.Notebook(app.body)
     tabs.pack(fill="both", pady=(px(6), 0))
     app.tabs = tabs
-    frames = [ttk.Frame(tabs, padding=(px(4), 0, px(4), px(6))) for _ in range(7)]
-    for frame, title in zip(frames, ("Som", "Surround", "Saída", "Programas", "Ferramentas", "Microfone", "Ajustes")):
+    frames = [ttk.Frame(tabs, padding=(px(4), 0, px(4), px(6))) for _ in range(6)]
+    for frame, title in zip(frames, ("Som", "Surround", "Saída", "Ferramentas", "Microfone", "Ajustes")):
         tabs.add(frame, text=title)
     pages.equalizer(app, frames[0], px)
     pages.surround(app, frames[1], px, open_rooms)
     pages.output(app, frames[2], px)
+    pages.tools(app, frames[3], px, open_compare, open_hearing, open_duel)
     programs.build(app, frames[3], px)
-    app.programs_tab = frames[3]
-    pages.tools(app, frames[4], px, open_compare, open_hearing, open_duel)
-    pages.microphone(app, frames[5], px)
-    pages.settings(app, frames[6], px)
+    app.tools_tab = frames[3]
+    pages.microphone(app, frames[4], px)
+    pages.settings(app, frames[5], px)
 
     # width=1: o texto do rodapé não pode mudar o tamanho da janela.
     app.status = ttk.Label(app.body, style="Caption.TLabel", width=1, wraplength=px(520))

@@ -46,10 +46,10 @@ def equalizer(app, page, px):
     # Só aparece quando há ajustes ainda sem nome (ver App.refresh).
     app.save_button = button(app, row, "Salvar como modo", "salvar", app.new_profile, px)
     app.save_gap = px(8)
-    # Aparece quando quem manda é uma regra; clicar leva à aba Programas.
+    # Aparece quando quem manda é uma regra; clicar leva a Ferramentas.
     app.rule_hint = ttk.Label(row, style="Caption.TLabel", cursor="hand2")
     app.rule_hint.pack(side="right")
-    app.rule_hint.bind("<Button-1>", lambda _: app.tabs.select(app.programs_tab))
+    app.rule_hint.bind("<Button-1>", lambda _: app.tabs.select(app.tools_tab))
 
     grid = rows(mode_card, px)
     _bar(app, grid, "strength", "Intensidade", (0, profiles.MAX_STRENGTH), px, _percent, 5,
@@ -116,7 +116,7 @@ def surround(app, page, px, open_rooms):
     button_grid(app, scenes, [(name, SCENE_ICONS[name], lambda n=name: app.apply_scene(n))
                               for name in profiles.SCENES], px, columns=len(profiles.SCENES))
     caption(scenes, "Filme e Jogo ligam o surround e trocam a sala. Música não mexe neles. Para uma cena "
-                    "ligar sozinha num programa, escolha a cena e adicione o programa na aba Programas.", px)
+                    "ligar sozinha num programa, escolha a cena e adicione o programa em Ferramentas.", px)
     if not installed:
         for widget in (toggle, combo.button, choose, *bars):
             widget.state(["disabled"])
