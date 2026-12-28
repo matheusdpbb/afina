@@ -1,38 +1,99 @@
 # Afina
 
-Equalizador de bandeja para Windows, sobre o [Equalizer APO](https://sourceforge.net/projects/equalizerapo/).
+Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o som é o
+[Equalizer APO](https://sourceforge.net/projects/equalizerapo/), gratuito.
+
+![Tela principal do Afina](docs/equalizador.png)
+
+## O que faz
+
+**Som**
+- Modos prontos (Neutro, Música, Filme, Jogo, Voz), 10 bandas, graves, voz, agudos e modo noite.
+- Intensidade de 0 a 150%, para enfraquecer ou reforçar o modo sem alterá-lo.
+- Gráfico da curva que está sendo aplicada.
+- Surround virtual para fone, com o HeSuVi (opcional) e escolha de sala.
+- Equilíbrio entre os lados, mono e som de caixa no fone.
+- Correção por modelo de fone (arquivos do projeto AutoEq) e filtros paramétricos.
+
+**No dia a dia**
+- Cada aparelho de saída lembra o próprio som. Um aparelho novo começa em Neutro.
+- Modo por programa: por exemplo, um para o navegador e outro para um jogo.
+- Aviso no canto da tela quando algo muda por atalho ou automaticamente.
+- Fica na bandeja; fechar a janela não encerra.
+
+**Conferir o resultado**
+- Segurar um botão para ouvir o som original.
+- Comparar dois modos às cegas, no mesmo volume.
+- Teste de audição que monta um modo para o seu ouvido (não é exame médico).
+
+**Microfone**
+- Modos de voz: Reunião, Jogo e Gravação.
+- Mutar por atalho.
+- Gravar 5 segundos e ouvir.
 
 ## Instalar
-1. Instale o Equalizer APO (64 bits), marque as saídas (e o microfone, se quiser) e reinicie.
-2. `python -m pip install -r requirements.txt`
-3. Abra `afina.pyw`.
+
+1. Instale o Equalizer APO (64 bits). Na tela de aparelhos, marque as saídas e o microfone que
+   quiser usar, e reinicie o computador.
+2. Instale o [Python](https://www.python.org/downloads/) 3.12 ou mais novo.
+3. Na pasta do projeto:
+   ```
+   python -m pip install -r requirements.txt
+   pythonw afina.pyw
+   ```
+4. Opcional, para o surround: instale o [HeSuVi](https://sourceforge.net/projects/hesuvi/) e
+   aceite descompactar na pasta de configuração do Equalizer APO.
 
 Não use o Peace ao mesmo tempo: os dois efeitos se somam.
 
-## Uso
-- Cada aparelho de saída lembra modo, intensidade, equilíbrio, mono e som de caixa. Um aparelho novo começa em Neutro.
-- Aba Saída: equilíbrio entre os lados, mono e som de caixa no fone.
-- Surround virtual: instale o HeSuVi e ligue na aba Saída. O Afina controla o HeSuVi por aparelho; não use o On/Off dele.
-- Aba Microfone: mutar (Ctrl+Alt+Shift+M), modos Reunião, Jogo e Gravação, e gravar 5 segundos para se ouvir.
-- Aba Ajustes: iniciar com o Windows, trocar atalhos, exportar e importar modos, restaurar o padrão.
-- O X esconde a janela. Para sair: ícone na bandeja, Sair.
-- Alt+Q abre a janela; Alt+Q de novo esconde.
-- O mixer (Alt+V) do PrintAltS tem uma linha que abre o Afina, e o Afina tem um botão que abre o mixer.
-- Ctrl+Alt+Shift+E liga/desliga; Ctrl+Alt+Shift+N passa para o próximo perfil.
-- Escolher um modo à mão ou mexer num controle desliga o "Por programa".
-- Ajustes vão para "Personalizado"; os modos salvos não mudam. O botão "Salvar como modo" aparece só nesse caso. Modos que você criou têm uma lixeira na lista.
-- "Intensidade" enfraquece ou reforça o modo ativo (0 a 150%) sem alterá-lo. Acima de 100% o volume cai um pouco, para não distorcer.
-- "Segure: som original" tira o efeito enquanto o botão está apertado.
-- Um aviso no canto da tela mostra o modo quando a troca é automática ou por atalho.
-- Na troca automática por programa, escolha um programa aberto na lista.
-- Correção do fone: baixe o `ParametricEQ.txt` do seu modelo no projeto AutoEq e importe.
+## Atalhos
+
+| Atalho | Ação |
+|---|---|
+| Alt+Q | Abrir e esconder a janela |
+| Ctrl+Alt+Shift+E | Ligar e desligar |
+| Ctrl+Alt+Shift+N | Próximo modo |
+| Ctrl+Alt+Shift+S | Ligar e desligar o surround |
+| Ctrl+Alt+Shift+M | Mutar o microfone |
+
+Todos podem ser trocados na aba **Ajustes**, onde também ficam "Iniciar com o Windows",
+exportar e importar modos e restaurar o padrão. Para sair: ícone na bandeja, **Sair**.
+
+## Como funciona
+
+- Ajustar um modo não grava nele: a mudança vai para **Personalizado**, e o botão
+  **Salvar como modo** aparece. Modos criados por você têm uma lixeira na lista.
+- O Afina assume o `config.txt` do Equalizer APO. O conteúdo anterior fica comentado e uma
+  cópia é guardada em `config.txt.antes-do-afina`.
+- O volume é reduzido automaticamente quando há reforço, para não distorcer.
+- O surround é controlado pelo Afina, por aparelho; não use o On/Off do HeSuVi. O Afina roda uma
+  cópia dele na etapa *pre-mix*, porque em fones Bluetooth a etapa original pode não agir.
+- As configurações ficam em `%APPDATA%\Afina`.
+
+Para desfazer: saia do Afina e copie `config.txt.antes-do-afina` por cima de `config.txt`.
 
 ## Limites
-- Não há Dolby Atmos.
-- O modo noite só muda o timbre; não comprime o volume.
 
-## Testes
-`python -m unittest discover -s tests`
+- **Não é Dolby Atmos.** As salas do surround são gravações que vêm com o HeSuVi; com áudio
+  estéreo, o efeito é simulado.
+- O modo noite muda o timbre, mas não nivela o volume.
+- Alguns aparelhos têm aprimoramentos do próprio Windows que alteram o resultado. Desligue-os
+  nas propriedades do aparelho.
+
+## Desenvolvimento
+
+```
+python -m unittest discover -s tests
+```
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `afina/profiles.py` | Modos, memória por aparelho e gravação em disco |
+| `afina/apo.py` | Geração da configuração do Equalizer APO |
+| `afina/dsp.py` | Matemática dos filtros |
+| `afina/app.py`, `actions.py` | Comportamento da janela e da bandeja |
+| `afina/pages.py`, `view.py` | Interface |
 
 ## Próximas etapas
-Nivelar o volume e destacar diálogos (complementos VST).
+
+Nivelar o volume e destacar diálogos, com complementos de áudio (VST).
