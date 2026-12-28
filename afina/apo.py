@@ -10,6 +10,9 @@ from .mic import PRESETS
 from .profiles import Profile, filters_of
 
 INCLUDE = "Include: afina.txt"
+# O HeSuVi (surround virtual) é chamado pelo Afina, por aparelho, numa cópia ajustada.
+HESUVI_DIRECT = b"Include: HeSuVi\\hesuvi.txt"
+HESUVI_COPY = "Include: HeSuVi\\afina_hesuvi.txt"
 WRITE_ATTEMPTS, RETRY_SECONDS = 10, 0.05
 CROSSFEED_DB = -3.0  # folga para a soma dos dois lados
 
@@ -63,11 +66,17 @@ def _microphone(name: str, mode: str) -> list[str]:
             f"Preamp: {safe_preamp(filters):.2f} dB", *map(_line, filters)]
 
 
+def has_surround(folder: Path | None) -> bool:
+    return bool(folder) and (folder / "HeSuVi" / "hesuvi.txt").exists()
+
+
 def render(profile: Profile, device: str, enabled: bool = True,
            mic: tuple[str, str] | None = None, offset: float = 0.0, strength: float = 1.0,
-           balance: int = 0, mono: bool = False, crossfeed: bool = False) -> str:
+           balance: int = 0, mono: bool = False, crossfeed: bool = False,
+           surround: bool = False) -> str:
     lines = ["# Gerado pelo Afina. Não edite: será sobrescrito."]
     filters = filters_of(profile, strength)
+    crossfeed = crossfeed and not surround  # o surround já mistura os lados
     headroom = CROSSFEED_DB if crossfeed and enabled else 0.0
     # Desligado mantém o preamp, para o volume não saltar.
     # pre-mix: nos AirPods (Bluetooth) a etapa post-mix não altera o sinal.
@@ -79,6 +88,8 @@ def render(profile: Profile, device: str, enabled: bool = True,
             lines += ["Copy: MONO=0.5*L+0.5*R", "Copy: L=MONO R=MONO"]
         lines += map(_line, filters)
         lines += _crossfeed() if crossfeed else []
+        if surround:  # o HeSuVi muda a seleção de canal e etapa; volta depois dele
+            lines += [HESUVI_COPY, f"Device: {device_pattern(device)}", "Stage: pre-mix", "Channel: all"]
         lines += _balance(balance)
     if mic and mic[0] and mic[1] in PRESETS:
         lines += _microphone(*mic)
@@ -102,11 +113,24 @@ def connected(folder: Path) -> bool:
     config = folder / "config.txt"
     if not config.exists():
         return False
-    return any(line.strip() == INCLUDE.encode() for line in config.read_bytes().splitlines())
+    lines = [line.strip() for line in config.read_bytes().splitlines()]
+    return INCLUDE.encode() in lines and HESUVI_DIRECT not in lines
+
+
+def _adapt_surround(folder: Path) -> None:
+    """Nos fones Bluetooth a etapa post-mix não age; a cópia roda em pre-mix."""
+    if not has_surround(folder):
+        return
+    source = (folder / "HeSuVi" / "hesuvi.txt").read_bytes()
+    wanted = source.replace(b"Stage: post-mix", b"Stage: pre-mix")
+    copy = folder / "HeSuVi" / "afina_hesuvi.txt"
+    if not copy.exists() or copy.read_bytes() != wanted:
+        _write_retrying(copy, wanted)
 
 
 def write(folder: Path, text: str) -> None:
     """Grava afina.txt e assume o config.txt; o conteúdo anterior vira comentário e cópia."""
+    _adapt_surround(folder)
     _write_retrying(folder / "afina.txt", text.encode("utf-8"))
     if connected(folder):
         return

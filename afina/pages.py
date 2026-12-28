@@ -1,8 +1,9 @@
 """Conteúdo de cada aba."""
+import os
 import tkinter as tk
 from tkinter import ttk
 
-from . import dsp, hotkeys, mic, profiles, system
+from . import apo, dsp, hotkeys, mic, profiles, system
 from .curve import Curve
 from .dropdown import ProfileDropdown
 from .widgets import button, card, icon, slider
@@ -114,6 +115,24 @@ def output(app, page, px):
         ttk.Checkbutton(channels, text=text, variable=variable, style="Switch.TCheckbutton",
                         command=app.options).pack(anchor="w", pady=(px(10), 0))
         ttk.Label(channels, text=hint, style="Caption.TLabel").pack(anchor="w")
+    _surround(app, page, px)
+
+
+def _surround(app, page, px):
+    folder = apo.config_dir()
+    box = card(page, "Surround virtual (HeSuVi)", px)
+    app.surround = tk.BooleanVar(value=app.state.surround)
+    switch = ttk.Checkbutton(box, text="Ligar neste aparelho", variable=app.surround,
+                             style="Switch.TCheckbutton", command=app.options)
+    switch.pack(anchor="w")
+    ttk.Label(box, style="Caption.TLabel", wraplength=px(460), text=(
+        "Simula caixas ao redor. Use só em fone. Substitui o som de caixa.")).pack(anchor="w")
+    choose = ttk.Button(box, text="Escolher o tipo de sala no HeSuVi",
+                        command=lambda: os.startfile(folder / "HeSuVi" / "HeSuVi.exe"))
+    choose.pack(anchor="w", pady=(px(8), 0))
+    if not apo.has_surround(folder):
+        switch.state(["disabled"])
+        choose.state(["disabled"])
 
 
 def tools(app, page, px, open_compare, open_hearing):

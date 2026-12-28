@@ -18,7 +18,7 @@ CUSTOM = "Personalizado"
 MAX_STRENGTH = 150  # intensidade, em %
 MAX_BALANCE = 12  # dB
 # O que cada aparelho de saída lembra.
-DEVICE_FIELDS = ("selected", "strength", "balance", "mono", "crossfeed")
+DEVICE_FIELDS = ("selected", "strength", "balance", "mono", "crossfeed", "surround")
 MAX_IMPORT_BYTES = 1_000_000
 MAX_EXTRA_FILTERS, MAX_NAME = 40, 40
 
@@ -48,6 +48,7 @@ class State:
     balance: int = 0  # dB; positivo favorece o lado direito
     mono: bool = False
     crossfeed: bool = False
+    surround: bool = False  # surround virtual (HeSuVi), só faz sentido em fone
     remember: bool = True  # cada aparelho guarda o próprio som
     devices: dict = field(default_factory=dict)  # aparelho -> campos de DEVICE_FIELDS
     device: str = ""  # último aparelho usado
@@ -228,7 +229,7 @@ def _limited(data: dict) -> dict:
     for name, (low, high) in limits.items():
         if name in data:
             data[name] = min(high, max(low, int(data[name])))
-    for name in ("mono", "crossfeed"):
+    for name in ("mono", "crossfeed", "surround"):
         if name in data:
             data[name] = bool(data[name])
     if "custom" in data:

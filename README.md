@@ -12,6 +12,7 @@ Não use o Peace ao mesmo tempo: os dois efeitos se somam.
 ## Uso
 - Cada aparelho de saída lembra modo, intensidade, equilíbrio, mono e som de caixa. Um aparelho novo começa em Neutro.
 - Aba Saída: equilíbrio entre os lados, mono e som de caixa no fone.
+- Surround virtual: instale o HeSuVi e ligue na aba Saída. O Afina controla o HeSuVi por aparelho; não use o On/Off dele.
 - Aba Microfone: mutar (Ctrl+Alt+Shift+M), modos Reunião, Jogo e Gravação, e gravar 5 segundos para se ouvir.
 - Aba Ajustes: iniciar com o Windows, trocar atalhos, exportar e importar modos, restaurar o padrão.
 - O X esconde a janela. Para sair: ícone na bandeja, Sair.
@@ -34,4 +35,4 @@ Não use o Peace ao mesmo tempo: os dois efeitos se somam.
 `python -m unittest discover -s tests`
 
 ## Próximas etapas
-Surround virtual para fone (HeSuVi).
+Nivelar o volume e destacar diálogos (complementos VST).

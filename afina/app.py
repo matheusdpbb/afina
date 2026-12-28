@@ -176,6 +176,7 @@ class App(ModeActions, SettingsActions, MicActions):
         mode = self.mic_mode.get()
         self.commit(enabled=self.enabled.get(), auto=self.auto.get(), remember=self.remember.get(),
                     balance=self.balance.get(), mono=self.mono.get(), crossfeed=self.crossfeed.get(),
+                    surround=self.surround.get(),
                     mic_mode=mode if mode in mic.PRESETS else "")
 
     def edit(self):
@@ -208,7 +209,8 @@ class App(ModeActions, SettingsActions, MicActions):
             profile, self.device, state.enabled or bool(self.previewing),
             (self.mic_name, state.mic_mode), offset, state.strength / 100,
             balance=0 if self.plain else state.balance, mono=state.mono and not self.plain,
-            crossfeed=state.crossfeed and not self.plain)
+            crossfeed=state.crossfeed and not self.plain,
+            surround=state.surround and not (self.plain or self.held) and apo.has_surround(apo.config_dir()))
         folder = apo.config_dir()
         try:
             if (text, folder) == self.written and (not folder or apo.connected(folder)):
@@ -241,6 +243,7 @@ class App(ModeActions, SettingsActions, MicActions):
         self.balance.set(self.state.balance)
         self.mono.set(self.state.mono)
         self.crossfeed.set(self.state.crossfeed)
+        self.surround.set(self.state.surround)
         self.remember.set(self.state.remember)
         self.mic_mode.set(self.state.mic_mode or "Sem tratamento")
         self.curve.draw(profiles.filters_of(profile, self.state.strength / 100))

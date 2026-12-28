@@ -296,6 +296,29 @@ class ReviewFixesTest(unittest.TestCase):
         self.assertEqual((result.profiles["Meu"].bass, result.profiles["Meu (2)"].bass), (1, 2))
 
 
+class SurroundTest(unittest.TestCase):
+    def test_surround_is_included_only_when_on_and_replaces_crossfeed(self):
+        text = apo.render(profiles.Profile(), "Fones", surround=True, crossfeed=True)
+        self.assertIn("Include: HeSuVi\\afina_hesuvi.txt", text)
+        self.assertNotIn("Delay", text)
+        self.assertNotIn("HeSuVi", apo.render(profiles.Profile(), "Fones"))
+        self.assertNotIn("HeSuVi", apo.render(profiles.Profile(), "F", enabled=False, surround=True))
+
+    def test_afina_takes_over_hesuvi_and_runs_it_before_mixing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "HeSuVi").mkdir()
+            (root / "HeSuVi" / "hesuvi.txt").write_bytes(b"If: x\r\n  Stage: post-mix\r\nEndIf:\r\n")
+            (root / "config.txt").write_bytes(b"Include: afina.txt\r\n\r\nInclude: HeSuVi\\hesuvi.txt")
+            self.assertFalse(apo.connected(root))
+            apo.write(root, "x")
+            self.assertTrue(apo.connected(root))
+            self.assertIn(b"# Include: HeSuVi", (root / "config.txt").read_bytes())
+            copy = (root / "HeSuVi" / "afina_hesuvi.txt").read_bytes()
+        self.assertIn(b"Stage: pre-mix", copy)
+        self.assertNotIn(b"post-mix", copy)
+
+
 class HearingTest(unittest.TestCase):
     def test_average_ear_gets_flat_curve(self):
         thresholds = [hearing.reference_db(f) - 70 for f in dsp.BANDS]
