@@ -1,5 +1,4 @@
 """Conteúdo de cada aba."""
-import os
 import tkinter as tk
 from tkinter import ttk
 
@@ -25,6 +24,7 @@ def equalizer(app, page, px):
     ttk.Checkbutton(row, text="Por programa", variable=app.auto, style="Switch.TCheckbutton",
                     command=app.options).pack(side="right")
     _strength(app, mode_card, px)
+    _surround(app, mode_card, px)
     app.curve = Curve(card(page, "Curva aplicada", px), app.theme, px)
     app.curve.pack()
 
@@ -74,6 +74,23 @@ def _strength(app, parent, px):
         hold.bind(sequence, lambda _: app.hold_original(False))
 
 
+def _surround(app, parent, px):
+    row = ttk.Frame(parent)
+    row.pack(fill="x", pady=(px(8), 0))
+    app.surround = tk.BooleanVar(value=app.state.surround)
+    app.room = tk.StringVar(value=profiles.ROOMS[app.state.room])
+    switch = ttk.Checkbutton(row, text="Surround (só em fone)", variable=app.surround,
+                             style="Switch.TCheckbutton", command=app.options)
+    switch.pack(side="left")
+    rooms = ttk.Combobox(row, textvariable=app.room, values=list(profiles.ROOMS.values()),
+                         state="readonly", width=23)
+    rooms.pack(side="right")
+    rooms.bind("<<ComboboxSelected>>", lambda _: app.options())
+    if not apo.has_surround(apo.config_dir()):
+        switch.state(["disabled"])
+        rooms.state(["disabled"])
+
+
 def output(app, page, px):
     device = card(page, "Aparelho", px)
     app.device_label = ttk.Label(device, wraplength=px(460))
@@ -115,24 +132,6 @@ def output(app, page, px):
         ttk.Checkbutton(channels, text=text, variable=variable, style="Switch.TCheckbutton",
                         command=app.options).pack(anchor="w", pady=(px(10), 0))
         ttk.Label(channels, text=hint, style="Caption.TLabel").pack(anchor="w")
-    _surround(app, page, px)
-
-
-def _surround(app, page, px):
-    folder = apo.config_dir()
-    box = card(page, "Surround virtual (HeSuVi)", px)
-    app.surround = tk.BooleanVar(value=app.state.surround)
-    switch = ttk.Checkbutton(box, text="Ligar neste aparelho", variable=app.surround,
-                             style="Switch.TCheckbutton", command=app.options)
-    switch.pack(anchor="w")
-    ttk.Label(box, style="Caption.TLabel", wraplength=px(460), text=(
-        "Simula caixas ao redor. Use só em fone. Substitui o som de caixa.")).pack(anchor="w")
-    choose = ttk.Button(box, text="Escolher o tipo de sala no HeSuVi",
-                        command=lambda: os.startfile(folder / "HeSuVi" / "HeSuVi.exe"))
-    choose.pack(anchor="w", pady=(px(8), 0))
-    if not apo.has_surround(folder):
-        switch.state(["disabled"])
-        choose.state(["disabled"])
 
 
 def tools(app, page, px, open_compare, open_hearing):

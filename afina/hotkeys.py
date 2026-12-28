@@ -8,9 +8,11 @@ from ctypes import wintypes
 MODIFIERS = {"ALT": 0x1, "CTRL": 0x2, "SHIFT": 0x4, "WIN": 0x8}
 NOREPEAT, WM_HOTKEY, WM_QUIT = 0x4000, 0x0312, 0x0012
 DEFAULTS = {"window": "Alt+Q", "toggle": "Ctrl+Alt+Shift+E",
-            "next": "Ctrl+Alt+Shift+N", "mute": "Ctrl+Alt+Shift+M"}
+            "next": "Ctrl+Alt+Shift+N", "mute": "Ctrl+Alt+Shift+M",
+            "surround": "Ctrl+Alt+Shift+S"}
 LABELS = {"window": "Abrir e esconder", "toggle": "Ligar e desligar",
-          "next": "Próximo modo", "mute": "Mutar o microfone"}
+          "next": "Próximo modo", "mute": "Mutar o microfone",
+          "surround": "Ligar o surround"}
 log = logging.getLogger("Afina")
 
 

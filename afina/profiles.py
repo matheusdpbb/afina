@@ -18,9 +18,12 @@ CUSTOM = "Personalizado"
 MAX_STRENGTH = 150  # intensidade, em %
 MAX_BALANCE = 12  # dB
 # O que cada aparelho de saída lembra.
-DEVICE_FIELDS = ("selected", "strength", "balance", "mono", "crossfeed", "surround")
+DEVICE_FIELDS = ("selected", "strength", "balance", "mono", "crossfeed", "surround", "room")
 MAX_IMPORT_BYTES = 1_000_000
 MAX_EXTRA_FILTERS, MAX_NAME = 40, 40
+# Salas do surround: gravações que vêm com o HeSuVi (arquivo -> nome na tela).
+ROOMS = {"atmos-": "Dolby Atmos", "atmos": "Dolby Atmos com sala", "dtshx-": "DTS Headphone:X",
+         "sonic-": "Windows Sonic", "gsx-": "Sennheiser GSX (jogos)", "dh+": "Dolby Headphone estúdio"}
 
 
 class StateError(Exception):
@@ -49,6 +52,7 @@ class State:
     mono: bool = False
     crossfeed: bool = False
     surround: bool = False  # surround virtual (HeSuVi), só faz sentido em fone
+    room: str = "atmos-"  # sala do surround, uma chave de ROOMS
     remember: bool = True  # cada aparelho guarda o próprio som
     devices: dict = field(default_factory=dict)  # aparelho -> campos de DEVICE_FIELDS
     device: str = ""  # último aparelho usado
@@ -232,6 +236,8 @@ def _limited(data: dict) -> dict:
     for name in ("mono", "crossfeed", "surround"):
         if name in data:
             data[name] = bool(data[name])
+    if "room" in data and data["room"] not in ROOMS:
+        del data["room"]
     if "custom" in data:
         _profile(data["custom"])  # só valida
     return data

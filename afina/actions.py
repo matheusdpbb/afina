@@ -83,7 +83,8 @@ class SettingsActions:
 
     def bind_hotkeys(self) -> list[str]:
         actions = {"window": self.toggle_window, "toggle": self.toggle,
-                   "next": self.next_profile, "mute": self.toggle_mute}
+                   "next": self.next_profile, "mute": self.toggle_mute,
+                   "surround": self.toggle_surround}
         keys = self.bindings()
         failed = self.hotkeys.start({keys[a]: self.post(f) for a, f in actions.items()})
         for action, label in self.key_labels.items():

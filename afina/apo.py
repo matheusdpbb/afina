@@ -73,7 +73,7 @@ def has_surround(folder: Path | None) -> bool:
 def render(profile: Profile, device: str, enabled: bool = True,
            mic: tuple[str, str] | None = None, offset: float = 0.0, strength: float = 1.0,
            balance: int = 0, mono: bool = False, crossfeed: bool = False,
-           surround: bool = False) -> str:
+           surround: bool = False, room: str = "atmos-") -> str:
     lines = ["# Gerado pelo Afina. Não edite: será sobrescrito."]
     filters = filters_of(profile, strength)
     crossfeed = crossfeed and not surround  # o surround já mistura os lados
@@ -89,7 +89,7 @@ def render(profile: Profile, device: str, enabled: bool = True,
         lines += map(_line, filters)
         lines += _crossfeed() if crossfeed else []
         if surround:  # o HeSuVi muda a seleção de canal e etapa; volta depois dele
-            lines += [HESUVI_COPY, f"Device: {device_pattern(device)}", "Stage: pre-mix", "Channel: all"]
+            lines += [f"# Sala: {room}", HESUVI_COPY, f"Device: {device_pattern(device)}", "Stage: pre-mix", "Channel: all"]
         lines += _balance(balance)
     if mic and mic[0] and mic[1] in PRESETS:
         lines += _microphone(*mic)
@@ -117,20 +117,26 @@ def connected(folder: Path) -> bool:
     return INCLUDE.encode() in lines and HESUVI_DIRECT not in lines
 
 
-def _adapt_surround(folder: Path) -> None:
-    """Nos fones Bluetooth a etapa post-mix não age; a cópia roda em pre-mix."""
+def _update(path: Path, data: bytes) -> None:
+    if not path.exists() or path.read_bytes() != data:
+        _write_retrying(path, data)
+
+
+def _adapt_surround(folder: Path, room: str) -> None:
+    """Copia o HeSuVi trocando a etapa (nos fones Bluetooth post-mix não age) e a sala."""
     if not has_surround(folder):
         return
-    source = (folder / "HeSuVi" / "hesuvi.txt").read_bytes()
-    wanted = source.replace(b"Stage: post-mix", b"Stage: pre-mix")
-    copy = folder / "HeSuVi" / "afina_hesuvi.txt"
-    if not copy.exists() or copy.read_bytes() != wanted:
-        _write_retrying(copy, wanted)
+    hesuvi = folder / "HeSuVi"
+    wanted = (hesuvi / "hesuvi.txt").read_bytes().replace(b"Stage: post-mix", b"Stage: pre-mix")
+    for name, subfolder in (("conv.txt", ""), ("conv44.txt", "44\\")):
+        wanted = wanted.replace(f"Include: {name}".encode(), f"Include: afina_{name}".encode())
+        _update(hesuvi / f"afina_{name}", f"Convolution: hrir\\{subfolder}{room}.wav\n".encode())
+    _update(hesuvi / "afina_hesuvi.txt", wanted)
 
 
-def write(folder: Path, text: str) -> None:
+def write(folder: Path, text: str, room: str = "atmos-") -> None:
     """Grava afina.txt e assume o config.txt; o conteúdo anterior vira comentário e cópia."""
-    _adapt_surround(folder)
+    _adapt_surround(folder, room)
     _write_retrying(folder / "afina.txt", text.encode("utf-8"))
     if connected(folder):
         return

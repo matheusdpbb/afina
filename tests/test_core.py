@@ -319,6 +319,26 @@ class SurroundTest(unittest.TestCase):
         self.assertNotIn(b"post-mix", copy)
 
 
+class RoomTest(unittest.TestCase):
+    def test_chosen_room_is_written_for_hesuvi(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "HeSuVi").mkdir()
+            (root / "HeSuVi" / "hesuvi.txt").write_bytes(b"Include: conv.txt\nInclude: conv44.txt\n")
+            apo.write(root, "x", "dtshx")
+            copy = (root / "HeSuVi" / "afina_hesuvi.txt").read_text(encoding="utf-8")
+            conv = (root / "HeSuVi" / "afina_conv44.txt").read_text(encoding="utf-8")
+        self.assertIn("Include: afina_conv.txt\nInclude: afina_conv44.txt", copy)
+        self.assertEqual(conv, "Convolution: hrir\\44\\dtshx.wav\n")
+        self.assertIn("# Sala: dtshx", apo.render(profiles.Profile(), "F", surround=True, room="dtshx"))
+
+    def test_unknown_room_from_disk_is_replaced(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "state.json"
+            profiles.save(profiles.replace(profiles.default_state(), room="..\\x"), path)
+            self.assertEqual(profiles.load(path).room, profiles.State().room)
+
+
 class HearingTest(unittest.TestCase):
     def test_average_ear_gets_flat_curve(self):
         thresholds = [hearing.reference_db(f) - 70 for f in dsp.BANDS]

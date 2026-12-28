@@ -77,6 +77,8 @@ class App(ModeActions, SettingsActions, MicActions):
             item("Abrir", self.post(self.show), default=True),
             item("Ligado", self.post(self.toggle), checked=lambda _: self.state.enabled),
             item("Perfil", pystray.Menu(choices)),
+            item("Surround virtual", self.post(self.toggle_surround),
+                 checked=lambda _: self.state.surround),
             item("Microfone mudo", self.post(self.toggle_mute), checked=lambda _: bool(self.muted)),
             item("Iniciar com o Windows",
                  self.post(self.toggle_autostart),
@@ -153,6 +155,13 @@ class App(ModeActions, SettingsActions, MicActions):
         self.select(names[(names.index(self.active()) + 1) % len(names)])
         self.toast.show(f"Modo: {self.active()}")
 
+    def toggle_surround(self):
+        if not apo.has_surround(apo.config_dir()):
+            self.toast.show("HeSuVi não instalado")
+            return
+        self.commit(surround=not self.state.surround)
+        self.toast.show("Surround ligado" if self.state.surround else "Surround desligado")
+
     def set_strength(self):
         if self.strength.get() != self.state.strength:
             self.close_dialogs(BlindCompare)  # o volume igualado valia para a intensidade antiga
@@ -177,6 +186,7 @@ class App(ModeActions, SettingsActions, MicActions):
         self.commit(enabled=self.enabled.get(), auto=self.auto.get(), remember=self.remember.get(),
                     balance=self.balance.get(), mono=self.mono.get(), crossfeed=self.crossfeed.get(),
                     surround=self.surround.get(),
+                    room=next(k for k, v in profiles.ROOMS.items() if v == self.room.get()),
                     mic_mode=mode if mode in mic.PRESETS else "")
 
     def edit(self):
@@ -210,13 +220,14 @@ class App(ModeActions, SettingsActions, MicActions):
             (self.mic_name, state.mic_mode), offset, state.strength / 100,
             balance=0 if self.plain else state.balance, mono=state.mono and not self.plain,
             crossfeed=state.crossfeed and not self.plain,
-            surround=state.surround and not (self.plain or self.held) and apo.has_surround(apo.config_dir()))
+            surround=state.surround and not (self.plain or self.held) and apo.has_surround(apo.config_dir()),
+            room=state.room)
         folder = apo.config_dir()
         try:
             if (text, folder) == self.written and (not folder or apo.connected(folder)):
                 return
             if folder:
-                apo.write(folder, text)
+                apo.write(folder, text, self.state.room)
             recovered = bool(self.write_error)
             self.written, self.write_error = (text, folder), ""
             if recovered:
@@ -244,6 +255,7 @@ class App(ModeActions, SettingsActions, MicActions):
         self.mono.set(self.state.mono)
         self.crossfeed.set(self.state.crossfeed)
         self.surround.set(self.state.surround)
+        self.room.set(profiles.ROOMS[self.state.room])
         self.remember.set(self.state.remember)
         self.mic_mode.set(self.state.mic_mode or "Sem tratamento")
         self.curve.draw(profiles.filters_of(profile, self.state.strength / 100))
