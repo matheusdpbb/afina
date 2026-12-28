@@ -22,8 +22,8 @@ DEVICE_FIELDS = ("selected", "strength", "balance", "mono", "crossfeed", "surrou
 MAX_IMPORT_BYTES = 1_000_000
 MAX_EXTRA_FILTERS, MAX_NAME = 40, 40
 # Salas do surround: gravações que vêm com o HeSuVi (arquivo -> nome na tela).
-ROOMS = {"atmos-": "Dolby Atmos", "atmos": "Dolby Atmos com sala", "dtshx-": "DTS Headphone:X",
-         "sonic-": "Windows Sonic", "gsx-": "Sennheiser GSX (jogos)", "dh+": "Dolby Headphone estúdio"}
+ROOMS = {"atmos-": "Estilo Atmos", "atmos": "Estilo Atmos com eco", "dtshx-": "Estilo DTS",
+         "sonic-": "Estilo Windows Sonic", "gsx-": "Estilo GSX (jogos)", "dh+": "Estilo Dolby Headphone"}
 
 
 class StateError(Exception):

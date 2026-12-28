@@ -11,7 +11,7 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 - Modos prontos (Neutro, Música, Filme, Jogo, Voz), 10 bandas, graves, voz, agudos e modo noite.
 - Intensidade de 0 a 150%, para enfraquecer ou reforçar o modo sem alterá-lo.
 - Gráfico da curva que está sendo aplicada.
-- Surround virtual para fone, com o HeSuVi (opcional) e escolha de sala.
+- Surround virtual para fone, com o HeSuVi (opcional) e salas como "Estilo Atmos".
 - Equilíbrio entre os lados, mono e som de caixa no fone.
 - Correção por modelo de fone (arquivos do projeto AutoEq) e filtros paramétricos.
 
@@ -74,8 +74,9 @@ Para desfazer: saia do Afina e copie `config.txt.antes-do-afina` por cima de `co
 
 ## Limites
 
-- **Não é Dolby Atmos.** As salas do surround são gravações que vêm com o HeSuVi; com áudio
-  estéreo, o efeito é simulado.
+- **Não é Dolby Atmos nem DTS.** As salas "Estilo ..." são gravações, distribuídas com o HeSuVi,
+  de como esses produtos fazem as caixas virtuais soarem. Não há som por objeto nem altura, e com
+  áudio estéreo o efeito é simulado.
 - O modo noite muda o timbre, mas não nivela o volume.
 - Alguns aparelhos têm aprimoramentos do próprio Windows que alteram o resultado. Desligue-os
   nas propriedades do aparelho.
