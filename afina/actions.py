@@ -69,12 +69,14 @@ class ModeActions:
     def rule_program(self):
         name = self.active()
         program = ProgramPicker(self, name, system.open_programs()).ask()
-        if program:
-            self.commit(app_rules={**self.state.app_rules, program: name}, auto=True)
+        if program:  # a regra guarda o modo e o surround como estão agora
+            sound = {f: getattr(self.state, f) for f in profiles.RULE_FIELDS}
+            self.commit(app_rules={**self.state.app_rules, program: name},
+                        app_sound={**self.state.app_sound, program: sound}, auto=True)
 
     def clear_rules(self):
         if popups.confirm(self.root, "Apagar as regras por programa?", yes="Apagar"):
-            self.commit(app_rules={})
+            self.commit(app_rules={}, app_sound={})
 
 
 class SettingsActions:

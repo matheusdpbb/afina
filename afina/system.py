@@ -48,6 +48,16 @@ def listen_show_requests(action) -> None:
     threading.Thread(target=loop, daemon=True).start()
 
 
+def output_volume() -> float:
+    """Volume da saída padrão, de 0 a 1; 0 se mudo ou ilegível."""
+    try:
+        from pycaw.pycaw import AudioUtilities
+        endpoint = AudioUtilities.GetSpeakers().EndpointVolume
+        return 0.0 if endpoint.GetMute() else float(endpoint.GetMasterVolumeLevelScalar())
+    except Exception:
+        return 0.0
+
+
 def open_mixer() -> None:
     """Envia Alt+V, o atalho do mixer do PrintAltS."""
     for key, flags in ((0x12, 0), (0x56, 0), (0x56, 2), (0x12, 2)):
@@ -126,11 +136,17 @@ def autostart_enabled() -> bool:
         return False
 
 
-def set_autostart(enabled: bool) -> None:
+def launch_command() -> str:
+    """Como reabrir o Afina: o .exe instalado ou o pythonw com o afina.pyw."""
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}"'
     pythonw = Path(sys.executable).with_name("pythonw.exe")
-    launcher = Path(__file__).resolve().parent.parent / "afina.pyw"
+    return f'"{pythonw}" "{Path(__file__).resolve().parent.parent / 'afina.pyw'}"'
+
+
+def set_autostart(enabled: bool) -> None:
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         if enabled:
-            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, f'"{pythonw}" "{launcher}" --oculto')
+            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, f"{launch_command()} --oculto")
         elif autostart_enabled():
             winreg.DeleteValue(key, NAME)

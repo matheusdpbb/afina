@@ -18,7 +18,20 @@ CUSTOM = "Personalizado"
 MAX_STRENGTH = 150  # intensidade, em %
 MAX_BALANCE = 12  # dB
 # O que cada aparelho de saída lembra.
-DEVICE_FIELDS = ("selected", "strength", "balance", "mono", "crossfeed", "surround", "room")
+DEVICE_FIELDS = ("selected", "strength", "balance", "mono", "crossfeed", "surround", "room",
+                 "boost", "dialog", "ambient", "wet")
+# O que uma regra por programa leva junto com o modo.
+RULE_FIELDS = ("strength", "surround", "room", "dialog", "ambient", "wet")
+MAX_BOOST, LEVEL_RANGE = 12, (-6, 9)  # dB
+# Cenas prontas: um clique ajusta modo e surround juntos.
+SCENES = {
+    "Filme": {"selected": "Filme", "surround": True, "room": "atmos", "strength": 100,
+              "dialog": 3, "ambient": 2, "wet": 100},
+    "Jogo": {"selected": "Jogo", "surround": True, "room": "gsx-", "strength": 100,
+             "dialog": 0, "ambient": 3, "wet": 100},
+    "Música": {"selected": "Música", "surround": False, "room": "atmos-", "strength": 100,
+               "dialog": 0, "ambient": 0, "wet": 100},
+}
 MAX_IMPORT_BYTES = 1_000_000
 MAX_EXTRA_FILTERS, MAX_NAME = 40, 40
 # Salas do surround: gravações que vêm com o HeSuVi (arquivo -> nome na tela).
@@ -56,6 +69,12 @@ class State:
     remember: bool = True  # cada aparelho guarda o próprio som
     devices: dict = field(default_factory=dict)  # aparelho -> campos de DEVICE_FIELDS
     device: str = ""  # último aparelho usado
+    boost: int = 0  # volume extra em dB; pode distorcer
+    dialog: int = 0  # caixa do centro no surround, em dB
+    ambient: int = 0  # caixas laterais e de trás, em dB
+    wet: int = 100  # força do surround, em %
+    app_sound: dict = field(default_factory=dict)  # programa -> campos de RULE_FIELDS
+    hearing_alert: bool = True
     hotkeys: dict = field(default_factory=dict)  # ação -> atalho trocado pelo usuário
     app_rules: dict = field(default_factory=dict)  # programa.exe -> perfil
 
@@ -145,6 +164,15 @@ def recall(state: State, device: str) -> State:
     return replace(state, profiles=modes, device=device, **values)
 
 
+def effective(state: State, app: str | None) -> State:
+    """O estado como deve soar agora: a regra do programa em foco vale por cima, sem gravar."""
+    key = (app or "").lower()
+    if not state.auto or state.app_rules.get(key) not in state.profiles:
+        return state
+    saved = state.app_sound.get(key, {})
+    return replace(state, **{name: saved[name] for name in RULE_FIELDS if name in saved})
+
+
 def restore_defaults(state: State) -> State:
     """Modos de fábrica e ajustes voltam ao original; os modos do usuário ficam."""
     factory = default_state()
@@ -228,12 +256,13 @@ def _profile(data: dict) -> Profile:
 
 def _limited(data: dict) -> dict:
     """Números de um aparelho ou do estado, dentro dos limites."""
-    limits = {"strength": (0, MAX_STRENGTH), "balance": (-MAX_BALANCE, MAX_BALANCE)}
+    limits = {"strength": (0, MAX_STRENGTH), "balance": (-MAX_BALANCE, MAX_BALANCE),
+              "boost": (0, MAX_BOOST), "dialog": LEVEL_RANGE, "ambient": LEVEL_RANGE, "wet": (0, 100)}
     data = dict(data)
     for name, (low, high) in limits.items():
         if name in data:
             data[name] = min(high, max(low, int(data[name])))
-    for name in ("mono", "crossfeed", "surround"):
+    for name in ("mono", "crossfeed", "surround", "hearing_alert"):
         if name in data:
             data[name] = bool(data[name])
     if "room" in data and data["room"] not in ROOMS:
@@ -253,6 +282,7 @@ def _migrated(data: dict) -> dict:
     for device, mode in data.pop("device_rules", {}).items():
         devices.setdefault(re.sub(r"^\d+- ", "", device), {"selected": mode})
     data["devices"] = devices
+    data["app_sound"] = {app: _limited(saved) for app, saved in data.get("app_sound", {}).items()}
     return _limited(data)
 
 

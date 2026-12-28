@@ -1,10 +1,8 @@
-"""Lista de modos no estilo do Windows 11, com lixeira nos modos criados pelo usuário."""
+"""Lista suspensa no estilo do Windows 11, usada em todo o app."""
 import ctypes
 import tkinter as tk
 from ctypes import wintypes
 from tkinter import ttk
-
-from . import profiles
 
 TRASH, CHEVRON = "\uE74D", "\uE70D"
 COLORS = {
@@ -30,19 +28,26 @@ def _work_area(x, y):
     return info.work
 
 
-class ProfileDropdown:
-    def __init__(self, parent, app, theme, px, chevron, on_select, on_delete):
-        self.app, self.px, self.colors = app, px, COLORS[theme]
+class Dropdown:
+    """Lista do app: botão com seta que abre os itens, com grupos e lixeira opcionais.
+
+    `sections()` devolve [(título ou None, [(nome, pode_apagar)])].
+    """
+
+    def __init__(self, parent, variable, sections, theme, px, chevron, on_select=None,
+                 on_delete=None, width=17):
+        self.variable, self.sections, self.px, self.colors = variable, sections, px, COLORS[theme]
         self.on_select, self.on_delete = on_select, on_delete
+        self.owner = parent.winfo_toplevel()
         self.popup, self.rows, self.cursor = None, [], 0
-        self.button = ttk.Button(parent, textvariable=app.name, image=chevron, compound="right",
-                                 width=17, command=self.open)
+        self.button = ttk.Button(parent, textvariable=variable, image=chevron, compound="right",
+                                 width=width, command=self.open)
         self.button.bind("<Down>", lambda _: self.open())
         for sequence in ("<Configure>", "<Unmap>"):  # janela movida ou minimizada
-            app.root.bind(sequence, self._root_changed, add="+")
+            self.owner.bind(sequence, self._owner_changed, add="+")
 
-    def _root_changed(self, event):
-        if event.widget is self.app.root:
+    def _owner_changed(self, event):
+        if event.widget is self.owner:
             self.close()
 
     def close(self):
@@ -55,7 +60,7 @@ class ProfileDropdown:
         if self.popup:
             self.close()
             return
-        self.popup = popup = tk.Toplevel(self.app.root, bg=self.colors["border"])
+        self.popup = popup = tk.Toplevel(self.owner, bg=self.colors["border"])
         popup.withdraw()
         popup.overrideredirect(True)
         popup.attributes("-topmost", True)
@@ -66,26 +71,26 @@ class ProfileDropdown:
         self._bind()
 
     def _fill(self, body):
-        names = list(self.app.state.profiles)
-        mine = [n for n in names if not profiles.is_builtin(n)]
         self.rows = []
-        for name in names:
-            if profiles.is_builtin(name):
-                self._row(body, name, deletable=False)
-        if mine:
-            tk.Frame(body, height=1, bg=self.colors["border"]).pack(fill="x", pady=self.px(4))
-            tk.Label(body, text="Meus modos", bg=self.colors["bg"], fg=self.colors["muted"],
-                     font="SunValleyCaptionFont", anchor="w").pack(fill="x", padx=self.px(10))
-            for name in mine:
-                self._row(body, name, deletable=True)
-        self.cursor = next((i for i, (n, _) in enumerate(self.rows) if n == self.app.name.get()), 0)
+        for number, (title, items) in enumerate(self.sections()):
+            if not items:
+                continue
+            if number:
+                tk.Frame(body, height=1, bg=self.colors["border"]).pack(fill="x", pady=self.px(4))
+            if title:
+                tk.Label(body, text=title, bg=self.colors["bg"], fg=self.colors["muted"],
+                         font="SunValleyCaptionFont", anchor="w").pack(fill="x", padx=self.px(10))
+            for name, deletable in items:
+                self._row(body, name, deletable)
+        self.cursor = next((i for i, (n, _, _) in enumerate(self.rows)
+                            if n == self.variable.get()), 0)
 
     def _row(self, body, name, deletable):
         colors, index = self.colors, len(self.rows)
         row = tk.Frame(body, bg=colors["bg"], cursor="hand2")
         row.pack(fill="x", pady=1)
         mark = tk.Frame(row, width=self.px(3), height=self.px(18),
-                        bg=colors["accent"] if name == self.app.name.get() else colors["bg"])
+                        bg=colors["accent"] if name == self.variable.get() else colors["bg"])
         mark.pack(side="left")
         label = tk.Label(row, text=name, anchor="w", bg=colors["bg"], fg=colors["text"],
                          font="SunValleyBodyFont", padx=self.px(10), pady=self.px(6))
@@ -102,11 +107,11 @@ class ProfileDropdown:
             trash.bind("<Leave>", lambda _: trash.config(fg=colors["muted"]))
             painted.append(trash)
         row.bind("<Enter>", lambda _: self._highlight(index))
-        self.rows.append((name, painted))
+        self.rows.append((name, painted, deletable))
 
     def _highlight(self, index):
         self.cursor = index
-        for position, (_, widgets) in enumerate(self.rows):
+        for position, (_, widgets, _) in enumerate(self.rows):
             color = self.colors["hover" if position == index else "bg"]
             for widget in widgets:
                 widget.config(bg=color)
@@ -135,7 +140,7 @@ class ProfileDropdown:
         popup.bind("<Up>", lambda _: self._highlight((self.cursor - 1) % len(self.rows)))
         popup.bind("<Down>", lambda _: self._highlight((self.cursor + 1) % len(self.rows)))
         popup.bind("<Return>", lambda _: self._pick(self.rows[self.cursor][0]))
-        popup.bind("<Delete>", lambda _: self._delete(self.rows[self.cursor][0]))
+        popup.bind("<Delete>", lambda _: self._delete_current())
         popup.bind("<ButtonPress>", self._outside)
         popup.bind("<FocusOut>", lambda _: popup.after(50, self._lost_focus))
         popup.grab_set()  # cliques no resto da janela chegam aqui e fecham a lista
@@ -154,9 +159,21 @@ class ProfileDropdown:
 
     def _pick(self, name):
         self.close()
-        self.on_select(name)
+        self.variable.set(name)
+        if self.on_select:
+            self.on_select(name)
+
+    def _delete_current(self):
+        name, _, deletable = self.rows[self.cursor]
+        if deletable:
+            self._delete(name)
 
     def _delete(self, name):
-        if not profiles.is_builtin(name):
-            self.close()
-            self.on_delete(name)
+        self.close()
+        self.on_delete(name)
+
+
+def simple(parent, variable, names, theme, px, chevron, on_select=None, width=17):
+    """Lista sem grupos nem lixeira."""
+    return Dropdown(parent, variable, lambda: [(None, [(n, False) for n in names])],
+                    theme, px, chevron, on_select, width=width)

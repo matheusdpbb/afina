@@ -4,34 +4,70 @@ from tkinter import ttk
 
 from . import apo, dsp, hotkeys, mic, profiles, system
 from .curve import Curve
-from .dropdown import ProfileDropdown
-from .widgets import button, card, icon, slider
+from .dropdown import Dropdown, simple
+from .widgets import (button, button_grid, caption, card, icon, rows, slider, slider_row,
+                      switch)
 
 OFF = "Sem tratamento"
+SCENE_ICONS = {"Filme": "filme", "Jogo": "jogo", "Música": "musica"}
+
+
+def _db(value):
+    return f"{value:+d} dB" if value else "0 dB"
+
+
+def _percent(value):
+    return f"{value}%"
+
+
+def _bar(app, grid, name, text, limits, px, show_as=_db, step=1, command=None):
+    """Barra ligada a app.<name>."""
+    variable = tk.IntVar(value=getattr(app.state, name))
+    setattr(app, name, variable)
+    return slider_row(grid, text, variable, limits, px, command or app.options, show_as, step)
+
+
+def _mode_sections(app):
+    names = list(app.state.profiles)
+    return [(None, [(n, False) for n in names if profiles.is_builtin(n)]),
+            ("Meus modos", [(n, True) for n in names if not profiles.is_builtin(n)])]
 
 
 def equalizer(app, page, px):
     mode_card = card(page, "Modo", px)
     row = ttk.Frame(mode_card)
-    row.pack(fill="x")
+    row.pack(fill="x", pady=(0, px(8)))
     app.name = tk.StringVar()
-    app.combo = ProfileDropdown(row, app, app.theme, px, icon(app, "seta", px(10)),
-                                app.select, app.delete_profile)
+    app.combo = Dropdown(row, app.name, lambda: _mode_sections(app), app.theme, px,
+                         icon(app, "seta", px(10)), app.select, app.delete_profile)
     app.combo.button.pack(side="left")
     # Só aparece quando há ajustes ainda sem nome (ver App.refresh).
     app.save_button = button(app, row, "Salvar como modo", "salvar", app.new_profile, px)
     app.save_gap = px(8)
     ttk.Checkbutton(row, text="Por programa", variable=app.auto, style="Switch.TCheckbutton",
                     command=app.options).pack(side="right")
-    _strength(app, mode_card, px)
-    _surround(app, mode_card, px)
+
+    grid = rows(mode_card, px)
+    _bar(app, grid, "strength", "Intensidade", (0, profiles.MAX_STRENGTH), px, _percent, 5,
+         app.set_strength)
+    _bar(app, grid, "boost", "Volume extra", (0, profiles.MAX_BOOST), px)
+    app.boost_warning = ttk.Label(mode_card, style="Caption.TLabel", wraplength=px(480))
+    app.boost_warning.pack(anchor="w")
+    hold = button(app, mode_card, "Segure para ouvir o som original", "ouvir", None, px)
+    hold.pack(fill="x", pady=(px(4), 0))
+    for sequence in ("<ButtonPress-1>", "<KeyPress-space>"):
+        hold.bind(sequence, lambda _: app.hold_original(True))
+    for sequence in ("<ButtonRelease-1>", "<KeyRelease-space>", "<FocusOut>"):
+        hold.bind(sequence, lambda _: app.hold_original(False))
+
     app.curve = Curve(card(page, "Curva aplicada", px), app.theme, px)
     app.curve.pack()
 
     bands = card(page, "Bandas", px)
     app.gains = [tk.DoubleVar() for _ in dsp.BANDS]
     for column, (frequency, variable) in enumerate(zip(dsp.BANDS, app.gains)):
-        scale, value = slider(bands, variable, 12, px(110), "vertical", app.edit)
+        scale, value = slider(bands, variable, 12, px(96), "vertical", app.edit)
+        value.config(width=4, anchor="center")
         value.grid(row=0, column=column)
         scale.grid(row=1, column=column, pady=px(4))
         name = f"{frequency // 1000}k" if frequency >= 1000 else str(frequency)
@@ -39,134 +75,96 @@ def equalizer(app, page, px):
         bands.columnconfigure(column, weight=1)
 
     tone = card(page, "Tom", px)
-    app.tones = {key: tk.DoubleVar() for key in ("bass", "voice", "treble")}
-    for index, (name, key) in enumerate((("Graves", "bass"), ("Voz", "voice"), ("Agudos", "treble"))):
-        scale, value = slider(tone, app.tones[key], 8, px(360), "horizontal", app.edit)
-        ttk.Label(tone, text=name).grid(row=index, column=0, sticky="w")
-        scale.grid(row=index, column=1, sticky="ew", padx=px(10))
-        value.grid(row=index, column=2)
-    tone.columnconfigure(1, weight=1)
+    grid = rows(tone, px)
+    app.tones = {}
+    for text, key in (("Graves", "bass"), ("Voz", "voice"), ("Agudos", "treble")):
+        app.tones[key] = tk.DoubleVar()
+        slider_row(grid, text, app.tones[key], (-8, 8), px, app.edit,
+                   lambda v: f"{v:+g} dB" if v else "0 dB", 0.5)
     app.night = tk.BooleanVar()
-    ttk.Checkbutton(tone, text="Modo noite", variable=app.night, style="Switch.TCheckbutton",
-                    command=app.edit).grid(row=3, column=0, columnspan=2, sticky="w", pady=(px(4), 0))
+    switch(tone, "Modo noite", app.night, app.edit, px)
 
 
-def _strength(app, parent, px):
-    row = ttk.Frame(parent)
-    row.pack(fill="x", pady=(px(10), 0))
-    app.strength = tk.IntVar(value=app.state.strength)
-    shown = tk.StringVar(value=f"{app.state.strength}%")
-    app.strength.trace_add("write", lambda *_: shown.set(f"{app.strength.get()}%"))
-
-    def moved(value):
-        app.strength.set(round(float(value) / 5) * 5)
-        app.set_strength()
-
-    ttk.Label(row, text="Intensidade").pack(side="left")
-    ttk.Scale(row, from_=0, to=profiles.MAX_STRENGTH, length=px(150), variable=app.strength,
-              command=moved).pack(side="left", padx=px(8))
-    ttk.Label(row, textvariable=shown, width=5).pack(side="left")
-    hold = ttk.Button(row, text="Segure: som original")
-    hold.pack(side="right")
-    for sequence in ("<ButtonPress-1>", "<KeyPress-space>"):
-        hold.bind(sequence, lambda _: app.hold_original(True))
-    for sequence in ("<ButtonRelease-1>", "<KeyRelease-space>", "<FocusOut>"):
-        hold.bind(sequence, lambda _: app.hold_original(False))
-
-
-def _surround(app, parent, px):
-    row = ttk.Frame(parent)
-    row.pack(fill="x", pady=(px(8), 0))
+def surround(app, page, px, open_rooms):
+    installed = apo.has_surround(apo.config_dir())
+    box = card(page, "Surround virtual", px)
     app.surround = tk.BooleanVar(value=app.state.surround)
+    toggle = switch(box, "Ligado neste aparelho", app.surround, app.options, px,
+                    "Simula caixas ao redor. Use só em fone." if installed
+                    else "Instale o HeSuVi para usar.")
+
+    room = card(page, "Sala", px)
     app.room = tk.StringVar(value=profiles.ROOMS[app.state.room])
-    switch = ttk.Checkbutton(row, text="Surround (só em fone)", variable=app.surround,
-                             style="Switch.TCheckbutton", command=app.options)
-    switch.pack(side="left")
-    rooms = ttk.Combobox(row, textvariable=app.room, values=list(profiles.ROOMS.values()),
-                         state="readonly", width=23)
-    rooms.pack(side="right")
-    rooms.bind("<<ComboboxSelected>>", lambda _: app.options())
-    if not apo.has_surround(apo.config_dir()):
-        switch.state(["disabled"])
-        rooms.state(["disabled"])
+    combo = simple(room, app.room, list(profiles.ROOMS.values()), app.theme, px,
+                   icon(app, "seta", px(10)), lambda _: app.options(), width=26)
+    combo.button.pack(fill="x", pady=(0, px(6)))
+    choose = button(app, room, "Escolher a sala de ouvido", "fone", open_rooms, px)
+    choose.pack(fill="x")
+
+    levels = card(page, "Ajustes do surround", px)
+    grid = rows(levels, px)
+    bars = [_bar(app, grid, "wet", "Força", (0, 100), px, _percent, 5),
+            _bar(app, grid, "dialog", "Diálogo", profiles.LEVEL_RANGE, px),
+            _bar(app, grid, "ambient", "Ambiente", profiles.LEVEL_RANGE, px)]
+    caption(levels, "Diálogo sobe a caixa do centro. Ambiente sobe as laterais e as de trás.", px)
+
+    scenes = card(page, "Cenas", px)
+    button_grid(app, scenes, [(name, SCENE_ICONS[name], lambda n=name: app.apply_scene(n))
+                              for name in profiles.SCENES], px, columns=len(profiles.SCENES))
+    caption(scenes, "Um clique ajusta modo, sala, diálogo e ambiente. Para uma cena ligar sozinha "
+                    "num programa, escolha a cena e crie a regra em Ferramentas.", px)
+    if not installed:
+        for widget in (toggle, combo.button, choose, *bars):
+            widget.state(["disabled"])
 
 
 def output(app, page, px):
     device = card(page, "Aparelho", px)
-    app.device_label = ttk.Label(device, wraplength=px(460))
-    app.device_label.pack(anchor="w")
+    app.device_label = ttk.Label(device, wraplength=px(480))
+    app.device_label.pack(anchor="w", pady=(0, px(6)))
     app.remember = tk.BooleanVar(value=app.state.remember)
-    ttk.Checkbutton(device, text="Cada aparelho lembra o seu som", variable=app.remember,
-                    style="Switch.TCheckbutton", command=app.options).pack(anchor="w", pady=(px(8), 0))
-    ttk.Label(device, style="Caption.TLabel", wraplength=px(460), text=(
-        "Guarda modo, intensidade, equilíbrio, mono e som de caixa. "
-        "Um aparelho novo começa em Neutro.")).pack(anchor="w")
+    switch(device, "Cada aparelho lembra o seu som", app.remember, app.options, px,
+           "Guarda modo, intensidade, volume, canais e surround. Um aparelho novo começa em Neutro.")
 
     channels = card(page, "Canais", px)
-    app.balance = tk.IntVar(value=app.state.balance)
-    side = tk.StringVar()
-
-    def show(*_):
-        value = app.balance.get()
-        side.set(f"{'direita' if value > 0 else 'esquerda'} +{abs(value)} dB" if value else "centro")
-
-    def moved(value):
-        app.balance.set(round(float(value)))
-        app.options()
-
-    app.balance.trace_add("write", show)
-    show()
-    row = ttk.Frame(channels)
-    row.pack(fill="x")
-    ttk.Label(row, text="Esquerda").pack(side="left")
-    ttk.Scale(row, from_=-profiles.MAX_BALANCE, to=profiles.MAX_BALANCE, variable=app.balance,
-              length=px(230), command=moved).pack(side="left", padx=px(8))
-    ttk.Label(row, text="Direita").pack(side="left")
-    ttk.Label(row, textvariable=side, width=15, anchor="e").pack(side="right")
+    grid = rows(channels, px)
+    _bar(app, grid, "balance", "Equilíbrio", (-profiles.MAX_BALANCE, profiles.MAX_BALANCE), px,
+         lambda v: f"{'Dir' if v > 0 else 'Esq'} {abs(v)} dB" if v else "Centro")
     app.mono = tk.BooleanVar(value=app.state.mono)
     app.crossfeed = tk.BooleanVar(value=app.state.crossfeed)
-    for text, variable, hint in (
-            ("Mono", app.mono, "Os dois lados tocam tudo. Para usar um fone só."),
-            ("Som de caixa no fone", app.crossfeed,
-             "Mistura um pouco os lados. Cansa menos em uso longo.")):
-        ttk.Checkbutton(channels, text=text, variable=variable, style="Switch.TCheckbutton",
-                        command=app.options).pack(anchor="w", pady=(px(10), 0))
-        ttk.Label(channels, text=hint, style="Caption.TLabel").pack(anchor="w")
+    switch(channels, "Mono", app.mono, app.options, px,
+           "Os dois lados tocam tudo. Para usar um fone só.")
+    switch(channels, "Som de caixa no fone", app.crossfeed, app.options, px,
+           "Mistura um pouco os lados. Cansa menos em uso longo.")
 
 
 def tools(app, page, px, open_compare, open_hearing):
-    advanced = "Ajustes avançados (opcional)"
-    hints = {advanced: (
-        "Os modos já funcionam sem isto.\n"
-        "Correção do fone: carrega um arquivo (do projeto AutoEq) que compensa o seu modelo de fone.\n"
-        "Filtros paramétricos: você digita ajustes finos numa frequência exata.")}
     groups = (
-        (advanced, (("Correção do fone", "fone", app.import_autoeq),
-                    ("Filtros paramétricos", "parametrico", app.parametric))),
-        ("Testes", (("Comparar às cegas", "comparar", open_compare),
-                    ("Teste de audição", "audicao", open_hearing))),
-        ("Troca por programa", (("Usar este modo em um programa", "programa", app.rule_program),
-                                ("Limpar regras", "limpar", app.clear_rules))),
-        ("Windows", (("Mixer (Alt+V)", "volume", system.open_mixer),)),
+        ("Ajustes avançados (opcional)",
+         [("Correção do fone", "fone", app.import_autoeq),
+          ("Filtros paramétricos", "parametrico", app.parametric)],
+         "Os modos já funcionam sem isto. Correção do fone carrega um arquivo do projeto AutoEq; "
+         "filtros paramétricos ajustam uma frequência exata."),
+        ("Testes", [("Comparar às cegas", "comparar", open_compare),
+                    ("Teste de audição", "audicao", open_hearing)], None),
+        ("Troca por programa", [("Criar regra", "programa", app.rule_program),
+                                ("Limpar regras", "limpar", app.clear_rules)],
+         "A regra guarda o modo e o surround de agora para o programa escolhido."),
+        ("Windows", [("Mixer (Alt+V)", "volume", system.open_mixer)], None),
     )
-    for title, buttons in groups:
+    for title, buttons, hint in groups:
         box = card(page, title, px)
-        box.columnconfigure((0, 1), weight=1, uniform="tools")
-        for index, (text, name, command) in enumerate(buttons):
-            button(app, box, text, name, command, px).grid(
-                row=index // 2, column=index % 2, sticky="ew", padx=px(3), pady=px(3))
-        if title in hints:
-            ttk.Label(box, text=hints[title], style="Caption.TLabel", wraplength=px(470)).grid(
-                row=(len(buttons) + 1) // 2, column=0, columnspan=2, sticky="w",
-                padx=px(3), pady=(px(6), 0))
+        button_grid(app, box, buttons, px)
+        if hint:
+            caption(box, hint, px)
 
 
 def microphone(app, page, px):
     box = card(page, "Microfone", px)
-    app.mic_label = ttk.Label(box, wraplength=px(460))
-    app.mic_label.pack(anchor="w")
+    app.mic_label = ttk.Label(box, wraplength=px(480))
+    app.mic_label.pack(anchor="w", pady=(0, px(6)))
     app.mute_button = button(app, box, "Mutar o microfone", "microfone", app.toggle_mute, px)
-    app.mute_button.pack(fill="x", pady=(px(10), 0))
+    app.mute_button.pack(fill="x")
 
     voice = card(page, "Modo de voz", px)
     app.mic_mode = tk.StringVar(value=app.state.mic_mode or OFF)
@@ -175,20 +173,19 @@ def microphone(app, page, px):
                         command=app.options).pack(side="left", padx=(0, px(12)))
 
     test = card(page, "Grave e ouça", px)
-    app.record_button = ttk.Button(test, text="Gravar 5 segundos", command=app.record_mic)
-    app.record_button.pack(side="left")
-    app.meter = ttk.Progressbar(test, maximum=1.0, length=px(220))
-    app.meter.pack(side="left", padx=px(10))
-    app.record_status = ttk.Label(page, style="Caption.TLabel", wraplength=px(480),
-                                  text="A gravação fica só neste computador e é apagada ao sair.")
-    app.record_status.pack(anchor="w", pady=(px(8), 0))
+    app.record_button = button(app, test, "Gravar 5 segundos", "gravar", app.record_mic, px)
+    app.record_button.pack(fill="x")
+    app.meter = ttk.Progressbar(test, maximum=1.0)
+    app.meter.pack(fill="x", pady=(px(8), 0))
+    app.record_status = caption(test, "A gravação fica só neste computador e é apagada ao sair.", px)
 
 
 def settings(app, page, px):
     general = card(page, "Geral", px)
     app.autostart = tk.BooleanVar(value=system.autostart_enabled())
-    ttk.Checkbutton(general, text="Iniciar com o Windows", variable=app.autostart,
-                    style="Switch.TCheckbutton", command=app.toggle_autostart).pack(anchor="w")
+    switch(general, "Iniciar com o Windows", app.autostart, app.toggle_autostart, px)
+    app.hearing_alert = tk.BooleanVar(value=app.state.hearing_alert)
+    switch(general, "Avisar após 1 hora de fone em volume alto", app.hearing_alert, app.options, px)
 
     keys = card(page, "Atalhos", px)
     app.key_labels = {}
@@ -196,15 +193,12 @@ def settings(app, page, px):
         ttk.Label(keys, text=text).grid(row=index, column=0, sticky="w", pady=px(2))
         app.key_labels[action] = ttk.Label(keys, style="BodyStrong.TLabel")
         app.key_labels[action].grid(row=index, column=1, sticky="w", padx=px(12))
-        ttk.Button(keys, text="Trocar", command=lambda a=action: app.change_hotkey(a)).grid(
+        button(app, keys, "Trocar", "trocar", lambda a=action: app.change_hotkey(a), px).grid(
             row=index, column=2, sticky="e", pady=px(2))
     keys.columnconfigure(1, weight=1)
 
     backup = card(page, "Meus modos", px)
-    backup.columnconfigure((0, 1), weight=1, uniform="backup")
-    for column, (text, command) in enumerate((("Exportar", app.export_modes),
-                                              ("Importar", app.import_modes))):
-        ttk.Button(backup, text=text, command=command).grid(
-            row=0, column=column, sticky="ew", padx=px(3))
+    button_grid(app, backup, [("Exportar", "exportar", app.export_modes),
+                              ("Importar", "importar", app.import_modes)], px)
     reset = card(page, "Padrão", px)
-    ttk.Button(reset, text="Restaurar o padrão", command=app.restore_defaults).pack(fill="x")
+    button_grid(app, reset, [("Restaurar o padrão", "restaurar", app.restore_defaults)], px, 1)

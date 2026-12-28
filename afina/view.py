@@ -50,7 +50,7 @@ def _apply_theme(root) -> float:
     return scale
 
 
-def build(app, open_compare, open_hearing) -> None:
+def build(app, open_compare, open_hearing, open_rooms) -> None:
     app.theme = system_theme()
     scale = app.scale = _apply_theme(app.root)
 
@@ -72,14 +72,15 @@ def build(app, open_compare, open_hearing) -> None:
     tabs = ttk.Notebook(app.body)
     tabs.pack(fill="both", pady=(px(6), 0))
     app.tabs = tabs
-    frames = [ttk.Frame(tabs, padding=(px(4), 0, px(4), px(6))) for _ in range(5)]
-    for frame, title in zip(frames, ("Equalizador", "Saída", "Ferramentas", "Microfone", "Ajustes")):
+    frames = [ttk.Frame(tabs, padding=(px(4), 0, px(4), px(6))) for _ in range(6)]
+    for frame, title in zip(frames, ("Equalizador", "Surround", "Saída", "Ferramentas", "Microfone", "Ajustes")):
         tabs.add(frame, text=title)
     pages.equalizer(app, frames[0], px)
-    pages.output(app, frames[1], px)
-    pages.tools(app, frames[2], px, open_compare, open_hearing)
-    pages.microphone(app, frames[3], px)
-    pages.settings(app, frames[4], px)
+    pages.surround(app, frames[1], px, open_rooms)
+    pages.output(app, frames[2], px)
+    pages.tools(app, frames[3], px, open_compare, open_hearing)
+    pages.microphone(app, frames[4], px)
+    pages.settings(app, frames[5], px)
 
     # width=1: o texto do rodapé não pode mudar o tamanho da janela.
     app.status = ttk.Label(app.body, style="Caption.TLabel", width=1, wraplength=px(520))

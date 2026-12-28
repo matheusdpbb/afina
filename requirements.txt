@@ -3,3 +3,4 @@ pycaw
 Pillow
 sv-ttk
 PyAudioWPatch
+numpy

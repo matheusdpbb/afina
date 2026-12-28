@@ -6,7 +6,9 @@ import winsound
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from . import demo, dsp, hearing, popups, profiles
+from . import apo, demo, dsp, hearing, popups, profiles
+from .dropdown import simple
+from .widgets import button, button_grid, icon
 
 
 APPLY_MS = 150  # tempo para o APO trocar o filtro antes de o trecho começar
@@ -23,24 +25,21 @@ class BlindCompare(popups.Window):
         ttk.Label(self.body, text="Modos a comparar", style="BodyStrong.TLabel").pack(anchor="w")
         pair = ttk.Frame(self.body)
         pair.pack(fill="x", pady=(self.px(8), 0))
+        chevron = icon(app, "seta", self.px(10))
         for side, var in zip(("left", "right"), (self.first, self.second)):
-            ttk.Combobox(pair, textvariable=var, values=names, state="readonly",
-                         width=14).pack(side=side)
-        ttk.Button(self.body, text="Começar / nova rodada", style="Accent.TButton",
-                   command=self.shuffle).pack(fill="x", pady=self.px(12))
+            simple(pair, var, names, app.theme, self.px, chevron, width=14).button.pack(side=side)
+        button(app, self.body, "Começar / nova rodada", "repetir", self.shuffle, self.px,
+               "Accent.TButton").pack(fill="x", pady=self.px(12))
         card = ttk.Frame(self.body, style="Card.TFrame", padding=self.px(10))
         card.pack(fill="x")
-        card.columnconfigure((0, 1), weight=1, uniform="vote")
-        for index, label in enumerate("XY"):
-            ttk.Button(card, text=f"Ouvir {label}", command=lambda i=index: self.play(i)).grid(
-                row=index, column=0, sticky="ew", padx=self.px(3), pady=self.px(3))
-            ttk.Button(card, text=f"Prefiro {label}", command=lambda i=index: self.vote(i)).grid(
-                row=index, column=1, sticky="ew", padx=self.px(3), pady=self.px(3))
+        button_grid(app, card, [item for index, label in enumerate("XY") for item in (
+            (f"Ouvir {label}", "ouvir", lambda i=index: self.play(i)),
+            (f"Prefiro {label}", "preferir", lambda i=index: self.vote(i)))], self.px)
         self.result = ttk.Label(self.body, justify="center", wraplength=self.px(320),
                                 text="X e Y tocam o mesmo trecho, do começo.")
         self.result.pack(pady=self.px(12))
-        ttk.Button(self.body, text="Parar", command=self.stop).pack(side="left")
-        ttk.Button(self.body, text="Usar meu arquivo WAV", command=self.choose).pack(side="right")
+        button_grid(app, self.body, [("Parar", "parar", self.stop),
+                                     ("Usar meu WAV", "arquivo", self.choose)], self.px)
         self.present()
 
     def shuffle(self):
@@ -115,11 +114,11 @@ class HearingWizard(popups.Window):
             "Os tons começam baixos. Não é um exame médico.")).pack(anchor="w")
         self.status = ttk.Label(self.body, style="BodyStrong.TLabel", wraplength=self.px(340))
         self.status.pack(anchor="w", pady=self.px(12))
-        for text, style, command in (("Ouvi", "Accent.TButton", lambda: self.answer(True)),
-                                     ("Não ouvi", "TButton", lambda: self.answer(False)),
-                                     ("Tocar de novo", "TButton", self.play)):
-            ttk.Button(self.body, text=text, style=style, command=command).pack(
-                fill="x", pady=self.px(3))
+        for text, name, style, command in (
+                ("Ouvi", "audicao", "Accent.TButton", lambda: self.answer(True)),
+                ("Não ouvi", "parar", "TButton", lambda: self.answer(False)),
+                ("Tocar de novo", "repetir", "TButton", self.play)):
+            button(app, self.body, text, name, command, self.px, style).pack(fill="x", pady=self.px(3))
         app.preview(profiles.Profile(), plain=True)  # tons sem nenhum ajuste
         self.show()
         self.present()
@@ -183,9 +182,9 @@ class ProgramPicker(popups.Window):
         self.bind("<Return>", lambda _: self.accept())
         buttons = ttk.Frame(body)
         buttons.pack(fill="x", pady=(self.px(12), 0))
-        ttk.Button(buttons, text="Digitar o nome", command=self.type_name).pack(side="left")
-        ttk.Button(buttons, text="Cancelar", command=self.close).pack(side="right")
-        ttk.Button(buttons, text="Usar", style="Accent.TButton",
+        button(app, buttons, "Digitar o nome", "digitar", self.type_name, self.px).pack(side="left")
+        ttk.Button(buttons, text="Cancelar", width=10, command=self.close).pack(side="right")
+        ttk.Button(buttons, text="Usar", width=10, style="Accent.TButton",
                    command=self.accept).pack(side="right", padx=self.px(8))
 
     def accept(self):
@@ -209,3 +208,58 @@ class ProgramPicker(popups.Window):
         self.focus_force()
         self.wait_window()
         return self.result
+
+
+class RoomDuel(popups.Window):
+    """Duas salas por vez, sem nomes; a preferida segue para a próxima disputa."""
+
+    def __init__(self, app):
+        super().__init__(app.root, "Escolher a sala de ouvido")
+        self.app, self.busy = app, False
+        self.queue = random.sample(list(profiles.ROOMS), len(profiles.ROOMS))
+        self.pair = [self.queue.pop(), self.queue.pop()]
+        self.file = Path(tempfile.gettempdir()) / "afina-sala.wav"
+        ttk.Label(self.body, wraplength=self.px(320), text=(
+            "Use fone. Um sopro dá a volta na cabeça: frente, direita, atrás, esquerda.\n"
+            "Fique com a sala em que a volta soar mais clara.")).pack(anchor="w")
+        self.status = ttk.Label(self.body, style="BodyStrong.TLabel")
+        self.status.pack(anchor="w", pady=self.px(10))
+        card = ttk.Frame(self.body, style="Card.TFrame", padding=self.px(10))
+        card.pack(fill="x")
+        button_grid(app, card, [item for index, label in enumerate("AB") for item in (
+            (f"Ouvir {label}", "ouvir", lambda i=index: self.play(i)),
+            (f"Prefiro {label}", "preferir", lambda i=index: self.vote(i)))], self.px)
+        app.preview(profiles.Profile(), plain=True)  # o sopro já traz a sala
+        self.show_round()
+        self.present()
+
+    def show_round(self):
+        done = len(profiles.ROOMS) - 1 - len(self.queue)
+        self.status.config(text=f"Disputa {done} de {len(profiles.ROOMS) - 1}")
+
+    def play(self, index):
+        hrir = apo.config_dir() / "HeSuVi" / "hrir" / f"{self.pair[index]}.wav"
+        try:
+            from . import rooms  # numpy só é carregado quando precisa
+            winsound.PlaySound(None, 0)
+            rooms.write_tour(hrir, self.file)
+            winsound.PlaySound(str(self.file), winsound.SND_FILENAME | winsound.SND_ASYNC)
+        except (OSError, ValueError, ImportError, RuntimeError) as error:
+            popups.info(self, "Não consegui tocar essa sala", str(error))
+
+    def vote(self, index):
+        winner = self.pair[index]
+        if self.queue:
+            self.pair = random.sample([winner, self.queue.pop()], 2)
+            self.show_round()
+            return
+        app = self.app
+        self.close()
+        app.commit(room=winner, surround=True, auto=False)
+        popups.info(app.root, "Sala escolhida", profiles.ROOMS[winner])
+
+    def close(self):
+        winsound.PlaySound(None, 0)
+        self.app.preview(None)
+        self.destroy()
+

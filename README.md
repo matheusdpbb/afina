@@ -10,14 +10,18 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 **Som**
 - Modos prontos (Neutro, Música, Filme, Jogo, Voz), 10 bandas, graves, voz, agudos e modo noite.
 - Intensidade de 0 a 150%, para enfraquecer ou reforçar o modo sem alterá-lo.
+- Volume extra de até +12 dB (pode distorcer sons altos).
 - Gráfico da curva que está sendo aplicada.
-- Surround virtual para fone, com o HeSuVi (opcional) e salas como "Estilo Atmos".
+- Surround virtual para fone, com o HeSuVi (opcional): salas como "Estilo Atmos", força, diálogo,
+  ambiente e um teste para escolher a sala de ouvido.
+- Cenas de um clique: Filme, Jogo e Música.
 - Equilíbrio entre os lados, mono e som de caixa no fone.
 - Correção por modelo de fone (arquivos do projeto AutoEq) e filtros paramétricos.
 
 **No dia a dia**
 - Cada aparelho de saída lembra o próprio som. Um aparelho novo começa em Neutro.
-- Modo por programa: por exemplo, um para o navegador e outro para um jogo.
+- Modo e surround por programa: por exemplo, ligado no jogo e desligado no tocador de música.
+- Aviso quando o fone Bluetooth cai para a qualidade de chamada, e após 1 hora em volume alto.
 - Aviso no canto da tela quando algo muda por atalho ou automaticamente.
 - Fica na bandeja; fechar a janela não encerra.
 

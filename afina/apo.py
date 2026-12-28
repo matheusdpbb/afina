@@ -73,11 +73,15 @@ def has_surround(folder: Path | None) -> bool:
 def render(profile: Profile, device: str, enabled: bool = True,
            mic: tuple[str, str] | None = None, offset: float = 0.0, strength: float = 1.0,
            balance: int = 0, mono: bool = False, crossfeed: bool = False,
-           surround: bool = False, room: str = "atmos-") -> str:
+           surround: bool = False, room: str = "atmos-", boost: int = 0, wet: int = 100,
+           dialog: int = 0, ambient: int = 0) -> str:
     lines = ["# Gerado pelo Afina. Não edite: será sobrescrito."]
     filters = filters_of(profile, strength)
     crossfeed = crossfeed and not surround  # o surround já mistura os lados
     headroom = CROSSFEED_DB if crossfeed and enabled else 0.0
+    if enabled and surround:  # reforçar caixas pede folga
+        headroom -= max(dialog, ambient, 0) / 2
+    headroom += boost if enabled else 0.0
     # Desligado mantém o preamp, para o volume não saltar.
     # pre-mix: nos AirPods (Bluetooth) a etapa post-mix não altera o sinal.
     lines += [f"Device: {device_pattern(device)}",
@@ -89,7 +93,11 @@ def render(profile: Profile, device: str, enabled: bool = True,
         lines += map(_line, filters)
         lines += _crossfeed() if crossfeed else []
         if surround:  # o HeSuVi muda a seleção de canal e etapa; volta depois dele
-            lines += [f"# Sala: {room}", HESUVI_COPY, f"Device: {device_pattern(device)}", "Stage: pre-mix", "Channel: all"]
+            lines += ["Copy: DRYL=L DRYR=R"] if wet < 100 else []
+            lines += [f"# Sala: {room}, dialogo {dialog}, ambiente {ambient}", HESUVI_COPY, f"Device: {device_pattern(device)}", "Stage: pre-mix", "Channel: all"]
+        if surround and wet < 100:
+            share = wet / 100
+            lines.append(f"Copy: L={share:g}*L+{1 - share:g}*DRYL R={share:g}*R+{1 - share:g}*DRYR")
         lines += _balance(balance)
     if mic and mic[0] and mic[1] in PRESETS:
         lines += _microphone(*mic)
@@ -122,7 +130,7 @@ def _update(path: Path, data: bytes) -> None:
         _write_retrying(path, data)
 
 
-def _adapt_surround(folder: Path, room: str) -> None:
+def _adapt_surround(folder: Path, room: str, dialog: int, ambient: int) -> None:
     """Copia o HeSuVi trocando a etapa (nos fones Bluetooth post-mix não age) e a sala."""
     if not has_surround(folder):
         return
@@ -131,12 +139,15 @@ def _adapt_surround(folder: Path, room: str) -> None:
     for name, subfolder in (("conv.txt", ""), ("conv44.txt", "44\\")):
         wanted = wanted.replace(f"Include: {name}".encode(), f"Include: afina_{name}".encode())
         _update(hesuvi / f"afina_{name}", f"Convolution: hrir\\{subfolder}{room}.wav\n".encode())
+    back = " ".join(f"{name}={ambient}dB*{name}" for name in ("SLVI", "SRVI", "RLVI", "RRVI"))
+    _update(hesuvi / "afina_levels.txt", f"Copy: CVI={dialog}dB*CVI {back}\n".encode())
+    wanted = wanted.replace(b"Include: move.txt", b"Include: move.txt\nInclude: afina_levels.txt")
     _update(hesuvi / "afina_hesuvi.txt", wanted)
 
 
-def write(folder: Path, text: str, room: str = "atmos-") -> None:
+def write(folder: Path, text: str, room: str = "atmos-", dialog: int = 0, ambient: int = 0) -> None:
     """Grava afina.txt e assume o config.txt; o conteúdo anterior vira comentário e cópia."""
-    _adapt_surround(folder, room)
+    _adapt_surround(folder, room, dialog, ambient)
     _write_retrying(folder / "afina.txt", text.encode("utf-8"))
     if connected(folder):
         return

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from afina import apo, demo, dsp, hearing, hotkeys, mic, profiles
+from afina import apo, demo, dsp, hearing, hotkeys, listening, mic, profiles, rooms
 from afina.dsp import Filter
 
 
@@ -337,6 +337,70 @@ class RoomTest(unittest.TestCase):
             path = Path(folder) / "state.json"
             profiles.save(profiles.replace(profiles.default_state(), room="..\\x"), path)
             self.assertEqual(profiles.load(path).room, profiles.State().room)
+
+
+class BoostAndLevelsTest(unittest.TestCase):
+    def test_boost_raises_the_preamp_only_when_on(self):
+        self.assertIn("Preamp: 6.00 dB", apo.render(profiles.Profile(), "F", boost=6))
+        self.assertIn("Preamp: 0.00 dB", apo.render(profiles.Profile(), "F", enabled=False, boost=6))
+
+    def test_surround_strength_mixes_with_dry_sound(self):
+        text = apo.render(profiles.Profile(), "F", surround=True, wet=75)
+        self.assertLess(text.index("Copy: DRYL=L DRYR=R"), text.index("afina_hesuvi"))
+        self.assertIn("Copy: L=0.75*L+0.25*DRYL R=0.75*R+0.25*DRYR", text)
+        self.assertNotIn("DRY", apo.render(profiles.Profile(), "F", surround=True))
+
+    def test_dialog_and_ambient_go_before_the_virtualization(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "HeSuVi").mkdir()
+            (root / "HeSuVi" / "hesuvi.txt").write_bytes(b"Include: move.txt\n")
+            apo.write(root, "x", "atmos-", 3, -2)
+            copy = (root / "HeSuVi" / "afina_hesuvi.txt").read_text(encoding="utf-8")
+            levels = (root / "HeSuVi" / "afina_levels.txt").read_text(encoding="utf-8")
+        self.assertIn("Include: move.txt\nInclude: afina_levels.txt", copy)
+        self.assertIn("CVI=3dB*CVI", levels)
+        self.assertIn("RLVI=-2dB*RLVI", levels)
+
+
+class SceneTest(unittest.TestCase):
+    def test_program_rule_brings_its_surround_without_changing_the_state(self):
+        base = profiles.default_state()
+        state = profiles.replace(base, app_rules={"jogo.exe": "Jogo"},
+                                 app_sound={"jogo.exe": {"surround": True, "room": "gsx-"}})
+        active = profiles.effective(state, "JOGO.exe")
+        self.assertEqual((active.surround, active.room), (True, "gsx-"))
+        self.assertEqual(profiles.effective(state, "outro.exe"), state)
+        self.assertFalse(state.surround)
+
+    def test_scenes_use_known_modes_and_rooms(self):
+        for scene in profiles.SCENES.values():
+            self.assertIn(scene["selected"], profiles.default_state().profiles)
+            self.assertIn(scene["room"], profiles.ROOMS)
+
+
+class ListeningTest(unittest.TestCase):
+    def test_warns_after_long_loud_listening_on_headphones(self):
+        timer = listening.ListenTimer(limit=60)
+        self.assertFalse(timer.add(59, "Fones de ouvido (X)", 0.8))
+        self.assertTrue(timer.add(1, "Fones de ouvido (X)", 0.8))
+        self.assertFalse(timer.add(600, "Alto-falantes (X)", 0.9))
+        self.assertFalse(timer.add(600, "Fones de ouvido (X)", 0.3))
+
+    def test_detects_low_quality_bluetooth_call_mode(self):
+        self.assertTrue(listening.is_call_mode("Headset (AirPods Hands-Free)"))
+        self.assertFalse(listening.is_call_mode("Fones de ouvido (AirPods)"))
+
+
+class RoomSoundTest(unittest.TestCase):
+    def test_tour_plays_every_speaker_without_clipping(self):
+        for channels in (7, 14):
+            impulses = rooms.numpy.zeros((10, channels))
+            impulses[0] = 1.0
+            sound = rooms.tour(impulses)
+        self.assertEqual(sound.shape[1], 2)
+        self.assertGreater(len(sound), 7 * 48000 * 0.3)
+        self.assertLessEqual(float(abs(sound).max()), rooms.PEAK + 1e-6)
 
 
 class HearingTest(unittest.TestCase):

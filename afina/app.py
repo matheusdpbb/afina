@@ -11,7 +11,8 @@ import pystray
 
 from . import apo, demo, dsp, hotkeys, logo, mic, popups, profiles, system, view
 from .actions import MicActions, ModeActions, SettingsActions
-from .dialogs import BlindCompare, HearingWizard, ProgramPicker
+from .dialogs import BlindCompare, HearingWizard, ProgramPicker, RoomDuel
+from .extras import ExtraActions
 from .toast import Toast
 
 DATA = Path(os.environ.get("APPDATA", Path.home())) / "Afina"
@@ -22,7 +23,7 @@ EVENTS_MS = 30
 log = logging.getLogger("Afina")
 
 
-class App(ModeActions, SettingsActions, MicActions):
+class App(ModeActions, SettingsActions, MicActions, ExtraActions):
     def __init__(self, hidden: bool):
         view.enable_dpi_awareness()
         logo.set_app_id()
@@ -43,7 +44,9 @@ class App(ModeActions, SettingsActions, MicActions):
         self.save_error = self.write_error = ""
         self.held, self.before_hold, self.plain = False, None, False
         self.mic_name, self.muted, self.ticks = "", None, 0
-        view.build(self, lambda: BlindCompare(self, CLIP), lambda: HearingWizard(self))
+        self.start_extras()
+        view.build(self, lambda: BlindCompare(self, CLIP), lambda: HearingWizard(self),
+                   lambda: RoomDuel(self))
         self._tray()
         self.toast = Toast(self.root, view.system_theme(), self.scale)
         self.hotkeys = hotkeys.Listener()
@@ -102,7 +105,8 @@ class App(ModeActions, SettingsActions, MicActions):
     def close_dialogs(self, *kinds):
         # Fecha comparação e teste, para nenhum volume temporário ficar preso.
         for window in self.root.winfo_children():
-            if isinstance(window, kinds or (BlindCompare, HearingWizard, ProgramPicker, popups.Popup)):
+            if isinstance(window, kinds or (BlindCompare, HearingWizard, RoomDuel, ProgramPicker,
+                                             popups.Popup)):
                 window.close()
 
     def toggle_window(self):
@@ -183,11 +187,17 @@ class App(ModeActions, SettingsActions, MicActions):
 
     def options(self):
         mode = self.mic_mode.get()
-        self.commit(enabled=self.enabled.get(), auto=self.auto.get(), remember=self.remember.get(),
-                    balance=self.balance.get(), mono=self.mono.get(), crossfeed=self.crossfeed.get(),
-                    surround=self.surround.get(),
-                    room=next(k for k, v in profiles.ROOMS.items() if v == self.room.get()),
-                    mic_mode=mode if mode in mic.PRESETS else "")
+        sound = {"surround": self.surround.get(), "crossfeed": self.crossfeed.get(),
+                 "room": next(k for k, v in profiles.ROOMS.items() if v == self.room.get()),
+                 **{name: getattr(self, name).get() for name in ("boost", "dialog", "ambient", "wet")}}
+        shown = profiles.effective(self.state, self.program)
+        # Mexer no que veio de uma regra desliga o "Por programa", senão a regra desfaz na hora.
+        overridden = any(getattr(shown, k) != v and getattr(self.state, k) != getattr(shown, k)
+                         for k, v in sound.items() if k in profiles.RULE_FIELDS)
+        self.commit(enabled=self.enabled.get(), auto=self.auto.get() and not overridden,
+                    remember=self.remember.get(), balance=self.balance.get(), mono=self.mono.get(),
+                    hearing_alert=self.hearing_alert.get(),
+                    mic_mode=mode if mode in mic.PRESETS else "", **sound)
 
     def edit(self):
         name = self.active()
@@ -214,20 +224,22 @@ class App(ModeActions, SettingsActions, MicActions):
 
     def apply(self):
         profile, offset = self.previewing or (self.state.profiles[self.active()], 0.0)
-        state = self.state
+        state = profiles.effective(self.state, self.program)
+        folder = apo.config_dir()
+        surround = state.surround and not (self.plain or self.held) and apo.has_surround(folder)
         text = apo.render(
             profile, self.device, state.enabled or bool(self.previewing),
             (self.mic_name, state.mic_mode), offset, state.strength / 100,
             balance=0 if self.plain else state.balance, mono=state.mono and not self.plain,
-            crossfeed=state.crossfeed and not self.plain,
-            surround=state.surround and not (self.plain or self.held) and apo.has_surround(apo.config_dir()),
-            room=state.room)
+            crossfeed=state.crossfeed and not self.plain, surround=surround, room=state.room,
+            boost=0 if self.previewing else state.boost, wet=state.wet,
+            dialog=state.dialog, ambient=state.ambient)
         folder = apo.config_dir()
         try:
             if (text, folder) == self.written and (not folder or apo.connected(folder)):
                 return
             if folder:
-                apo.write(folder, text, self.state.room)
+                apo.write(folder, text, state.room, state.dialog, state.ambient)
             recovered = bool(self.write_error)
             self.written, self.write_error = (text, folder), ""
             if recovered:
@@ -250,15 +262,21 @@ class App(ModeActions, SettingsActions, MicActions):
             var.set(getattr(profile, key))
         self.night.set(profile.night)
         self.enabled.set(self.state.enabled)
-        self.strength.set(self.state.strength)
+        shown = profiles.effective(self.state, self.program)
+        self.strength.set(shown.strength)
+        for field_name in ("boost", "dialog", "ambient", "wet"):
+            getattr(self, field_name).set(getattr(shown, field_name))
+        self.hearing_alert.set(self.state.hearing_alert)
         self.balance.set(self.state.balance)
         self.mono.set(self.state.mono)
         self.crossfeed.set(self.state.crossfeed)
-        self.surround.set(self.state.surround)
-        self.room.set(profiles.ROOMS[self.state.room])
+        self.surround.set(shown.surround)
+        self.room.set(profiles.ROOMS[shown.room])
         self.remember.set(self.state.remember)
         self.mic_mode.set(self.state.mic_mode or "Sem tratamento")
-        self.curve.draw(profiles.filters_of(profile, self.state.strength / 100))
+        self.curve.draw(profiles.filters_of(profile, shown.strength / 100))
+        self.boost_warning.config(text="Volume extra pode distorcer sons altos. Use o mínimo necessário."
+                                  if shown.boost else "")
         self.device_label.config(text=f"Tocando em: {self.device or 'nenhum aparelho'}")
         self.mic_label.config(text=f"Em uso: {self.mic_name or 'nenhum microfone'}")
         self.auto.set(self.state.auto)
@@ -273,6 +291,7 @@ class App(ModeActions, SettingsActions, MicActions):
             device, program = system.default_device(), system.foreground_app() or self.program
             if self.ticks % MIC_EVERY == 0:
                 self._read_mic()
+                self.watch_listening()
             self.ticks += 1
             if (device, program) != (self.device, self.program) or self.written is None:
                 self._switch(device, program)
