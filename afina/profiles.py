@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from .dsp import BAND_Q, BANDS, KINDS, Filter
+from .ptt import DEFAULT_KEY, KEYS
 
 __all__ = ["Profile", "State", "StateError", "default_state", "filters_of", "load",
            "parse_autoeq", "replace", "resolve", "save",
@@ -75,6 +76,10 @@ class State:
     wet: int = 100  # força do surround, em %
     app_sound: dict = field(default_factory=dict)  # programa -> campos de RULE_FIELDS
     hearing_alert: bool = True
+    on_air: bool = True  # selo na tela quando o microfone está em uso
+    spectrum: bool = True  # som ao vivo atrás da curva
+    ptt: bool = False  # aperte para falar
+    ptt_key: str = DEFAULT_KEY
     hotkeys: dict = field(default_factory=dict)  # ação -> atalho trocado pelo usuário
     app_rules: dict = field(default_factory=dict)  # programa.exe -> perfil
 
@@ -195,6 +200,14 @@ def export_modes(state: State, path: Path) -> None:
     path.write_text(json.dumps({"modes": mine}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def free_name(modes: dict, name: str, profile: Profile) -> str:
+    """Nome que não apaga outro modo: "Meu som", "Meu som (2)"..."""
+    free, number = name, 2
+    while free in modes and modes[free] != profile:
+        free, number = f"{name} ({number})", number + 1
+    return free
+
+
 def import_modes(state: State, path: Path) -> tuple[State, int]:
     """Acrescenta os modos do arquivo; nunca substitui os de fábrica."""
     if path.stat().st_size > MAX_IMPORT_BYTES:
@@ -207,10 +220,7 @@ def import_modes(state: State, path: Path) -> tuple[State, int]:
     found = {n: p for n, p in found.items() if n and not is_builtin(n) and n != CUSTOM}
     modes = dict(state.profiles)
     for name, profile in found.items():
-        free, number = name, 2
-        while free in modes and modes[free] != profile:
-            free, number = f"{name} ({number})", number + 1
-        modes[free] = profile
+        modes[free_name(modes, name, profile)] = profile
     return replace(state, profiles=modes), len(found)
 
 
@@ -272,11 +282,13 @@ def _limited(data: dict) -> dict:
     for name, (low, high) in limits.items():
         if name in data:
             data[name] = min(high, max(low, int(data[name])))
-    for name in ("mono", "crossfeed", "surround", "hearing_alert"):
+    for name in ("mono", "crossfeed", "surround", "hearing_alert", "on_air", "spectrum", "ptt"):
         if name in data:
             data[name] = bool(data[name])
     if "room" in data and data["room"] not in ROOMS:
         del data["room"]
+    if "ptt_key" in data and data["ptt_key"] not in KEYS:
+        del data["ptt_key"]
     if "custom" in data:
         _profile(data["custom"])  # só valida
     return data

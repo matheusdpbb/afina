@@ -2,16 +2,16 @@
 import math
 import tkinter as tk
 
-from . import dsp
+from . import dsp, spectrum
 
 LOW, HIGH, LIMIT_DB, POINTS = 20, 20000, 18, 120
-COLORS = {"dark": ("#2b2b2b", "#454545", "#a0a0a0", "#57c8ff"),
-          "light": ("#fbfbfb", "#dddddd", "#606060", "#005fb8")}
+COLORS = {"dark": ("#2b2b2b", "#454545", "#a0a0a0", "#57c8ff", "#3c5a6b"),
+          "light": ("#fbfbfb", "#dddddd", "#606060", "#005fb8", "#b9d3ec")}
 
 
 class Curve(tk.Canvas):
     def __init__(self, parent, theme, px):
-        background, self.grid_color, self.text_color, self.line_color = COLORS[theme]
+        background, self.grid_color, self.text_color, self.line_color, self.bar_color = COLORS[theme]
         self.px, self.size = px, (px(470), px(96))
         super().__init__(parent, width=self.size[0], height=self.size[1], bg=background,
                          highlightthickness=0)
@@ -41,4 +41,16 @@ class Curve(tk.Canvas):
         for i in range(POINTS):
             frequency = LOW * (HIGH / LOW) ** (i / (POINTS - 1))
             points += [self._x(frequency), self._y(dsp.response_db(filters, frequency))]
-        self.create_line(*points, fill=self.line_color, width=self.px(2), smooth=True)
+        self.create_line(*points, fill=self.line_color, width=self.px(2), smooth=True, tags="curve")
+
+    def bars(self, heights):
+        """Som ao vivo atrás da curva; lista vazia apaga."""
+        self.delete("live")
+        for index, height in enumerate(heights):
+            if height <= 0.02:
+                continue
+            low, high = spectrum.edges(index)
+            self.create_rectangle(self._x(low) + 1, self.size[1] * (1 - height), self._x(high) - 1,
+                                  self.size[1], fill=self.bar_color, width=0, tags="live")
+        if self.find_withtag("curve"):  # a curva pode ainda não ter sido desenhada
+            self.tag_lower("live", "curve")

@@ -50,7 +50,7 @@ def _apply_theme(root) -> float:
     return scale
 
 
-def build(app, open_compare, open_hearing, open_rooms) -> None:
+def build(app, open_compare, open_hearing, open_rooms, open_duel) -> None:
     app.theme = system_theme()
     scale = app.scale = _apply_theme(app.root)
 
@@ -78,7 +78,7 @@ def build(app, open_compare, open_hearing, open_rooms) -> None:
     pages.equalizer(app, frames[0], px)
     pages.surround(app, frames[1], px, open_rooms)
     pages.output(app, frames[2], px)
-    pages.tools(app, frames[3], px, open_compare, open_hearing)
+    pages.tools(app, frames[3], px, open_compare, open_hearing, open_duel)
     pages.microphone(app, frames[4], px)
     pages.settings(app, frames[5], px)
 

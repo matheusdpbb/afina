@@ -15,6 +15,7 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 - Surround virtual para fone, com o HeSuVi (opcional): salas como "Estilo Atmos", força, diálogo,
   ambiente e um teste para escolher a sala de ouvido.
 - Cenas de um clique: Filme, Jogo e Música.
+- Som ao vivo desenhado atrás da curva.
 - Equilíbrio entre os lados, mono e som de caixa no fone.
 - Correção por modelo de fone (arquivos do projeto AutoEq) e filtros paramétricos.
 
@@ -26,6 +27,7 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 - Fica na bandeja; fechar a janela não encerra.
 
 **Conferir o resultado**
+- **Montar meu som:** você só escolhe entre A e B, seis vezes, e o Afina cria o modo.
 - Segurar um botão para ouvir o som original (o surround também é desligado enquanto segura).
 - Comparar dois modos às cegas, no mesmo volume.
 - Teste de audição que monta um modo para o seu ouvido (não é exame médico).
@@ -34,23 +36,38 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 - Modos de voz: Reunião, Jogo e Gravação.
 - Mutar por atalho.
 - Gravar 5 segundos e ouvir.
+- Aperte para falar: o microfone só abre enquanto a tecla está apertada.
+- Selo "No ar" no alto da tela quando algum programa está usando o microfone.
+
+**Foco e sono**
+- Sons de chuva, ondas, ruído marrom e ruído rosa, gerados no próprio computador.
+- Modo dormir: o volume desce aos poucos, o som para e fica mudo.
 
 ## Instalar
 
-1. Instale o Equalizer APO (64 bits). Na tela de aparelhos, marque as saídas e o microfone que
-   quiser usar, e reinicie o computador.
-2. Instale o [Python](https://www.python.org/downloads/) 3.12 ou mais novo.
-3. Na pasta do projeto:
-   ```
-   python -m pip install -r requirements.txt
-   pythonw afina.pyw
-   ```
+Não precisa de Git nem de Python.
+
+1. Instale o [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (64 bits). Na tela
+   de aparelhos, marque as saídas e o microfone que quiser usar, e reinicie o computador.
+2. Na página de [versões](https://github.com/matheusdpbb/afina/releases/latest), baixe o arquivo
+   `AfinaSetup-....exe` e abra. Não pede senha de administrador.
+3. O instalador não é assinado, então o Windows pode mostrar "O Windows protegeu o computador".
+   Clique em **Mais informações** e em **Executar assim mesmo**.
 4. Opcional, para o surround: instale o [HeSuVi](https://sourceforge.net/projects/hesuvi/) e
    aceite descompactar na pasta de configuração do Equalizer APO.
 
 Não use o Peace ao mesmo tempo: os dois efeitos se somam.
 
-Para gerar um instalador que dispensa o Python (precisa do PyInstaller e do Inno Setup 6):
+### Rodar pelo código
+
+Com o Python 3.12 ou mais novo, na pasta do projeto:
+
+```
+python -m pip install -r requirements.txt
+pythonw afina.pyw
+```
+
+Para gerar o instalador (precisa do PyInstaller e do Inno Setup 6):
 
 ```
 python -m pip install pyinstaller
@@ -85,6 +102,10 @@ Para desfazer: saia do Afina e copie `config.txt.antes-do-afina` por cima de `co
 
 ## Limites
 
+- O aperte para falar pode não perceber a tecla quando o programa em foco roda como
+  administrador. Se o Afina for encerrado à força, o microfone continua mudo.
+- O selo "No ar" usa o registro de privacidade do Windows; um programa que fica sempre ouvindo
+  deixa o selo sempre aceso.
 - **Não é Dolby Atmos nem DTS.** As salas "Estilo ..." são gravações, distribuídas com o HeSuVi,
   de como esses produtos fazem as caixas virtuais soarem. Não há som por objeto nem altura, e com
   áudio estéreo o efeito é simulado.

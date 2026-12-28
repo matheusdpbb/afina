@@ -11,8 +11,9 @@ import pystray
 
 from . import apo, demo, dsp, hotkeys, logo, mic, popups, profiles, system, view
 from .actions import MicActions, ModeActions, SettingsActions
-from .dialogs import BlindCompare, HearingWizard, ProgramPicker, RoomDuel
+from .dialogs import BlindCompare, HearingWizard, ProgramPicker, RoomDuel, SoundDuel
 from .extras import ExtraActions
+from .features import FeatureActions
 from .toast import Toast
 
 DATA = Path(os.environ.get("APPDATA", Path.home())) / "Afina"
@@ -23,7 +24,7 @@ EVENTS_MS = 30
 log = logging.getLogger("Afina")
 
 
-class App(ModeActions, SettingsActions, MicActions, ExtraActions):
+class App(ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions):
     def __init__(self, hidden: bool):
         view.enable_dpi_awareness()
         logo.set_app_id()
@@ -45,8 +46,11 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
         self.held, self.before_hold, self.plain = False, None, False
         self.mic_name, self.muted, self.ticks = "", None, 0
         self.start_extras()
-        view.build(self, lambda: BlindCompare(self, CLIP), lambda: HearingWizard(self),
-                   lambda: RoomDuel(self))
+        self.init_features()
+        self.data = DATA
+        view.build(self, self.opener(lambda: BlindCompare(self, CLIP)),
+                   self.opener(lambda: HearingWizard(self)), self.opener(lambda: RoomDuel(self)),
+                   self.opener(lambda: SoundDuel(self, CLIP)))
         self._tray()
         self.toast = Toast(self.root, view.system_theme(), self.scale)
         self.hotkeys = hotkeys.Listener()
@@ -56,10 +60,19 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
         self.root.protocol("WM_DELETE_WINDOW", self.hide)  # X só esconde
         if hidden:
             self.root.withdraw()
+        self.start_features()
         self.tick()
         threading.Thread(target=self._prepare_clip, daemon=True).start()
         if warning:
             popups.info(self.root, "Configuração reiniciada", warning)
+
+    def opener(self, make):
+        """Janela de teste: o som de foco para antes, pois usaria o mesmo canal."""
+        def open_window():
+            self.close_dialogs()  # duas janelas de teste se atrapalhariam
+            self.stop_focus()
+            make()
+        return open_window
 
     def _prepare_clip(self):
         try:
@@ -105,7 +118,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
     def close_dialogs(self, *kinds):
         # Fecha comparação e teste, para nenhum volume temporário ficar preso.
         for window in self.root.winfo_children():
-            if isinstance(window, kinds or (BlindCompare, HearingWizard, RoomDuel, ProgramPicker,
+            if isinstance(window, kinds or (BlindCompare, HearingWizard, RoomDuel, SoundDuel, ProgramPicker,
                                              popups.Popup)):
                 window.close()
 
@@ -117,6 +130,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
 
     def quit(self):
         self.preview(None)
+        self.stop_features()
         self.hotkeys.stop()
         self.discard_recording()
         self.tray.stop()
@@ -135,6 +149,7 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
         if self.state.remember and self.device:
             self.state = profiles.remember(self.state, apo.device_pattern(self.device))
         self.apply()
+        self.sync_ptt()
         try:
             profiles.save(self.state, DATA / "state.json")
             self.save_error = ""
@@ -202,7 +217,8 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
                   "room": next(k for k, v in profiles.ROOMS.items() if v == self.room.get()),
                   **{name: getattr(self, name).get() for name in (
                       "enabled", "auto", "remember", "balance", "mono", "hearing_alert",
-                      "surround", "crossfeed", "boost", "dialog", "ambient", "wet")}}
+                      "surround", "crossfeed", "boost", "dialog", "ambient", "wet",
+                      "on_air", "spectrum", "ptt", "ptt_key")}}
         shown = self.shown()
         # Só o que o usuário mexeu: o resto pode estar vindo de uma regra.
         self.adjust(**{k: v for k, v in values.items() if v != getattr(shown, k)})
@@ -274,7 +290,8 @@ class App(ModeActions, SettingsActions, MicActions, ExtraActions):
         self.strength.set(shown.strength)
         for field_name in ("boost", "dialog", "ambient", "wet"):
             getattr(self, field_name).set(getattr(shown, field_name))
-        self.hearing_alert.set(self.state.hearing_alert)
+        for field_name in ("hearing_alert", "on_air", "spectrum", "ptt", "ptt_key"):
+            getattr(self, field_name).set(getattr(self.state, field_name))
         self.balance.set(self.state.balance)
         self.mono.set(self.state.mono)
         self.crossfeed.set(self.state.crossfeed)

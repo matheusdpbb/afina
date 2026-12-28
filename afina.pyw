@@ -8,10 +8,12 @@ from afina.app import DATA, App
 def check():
     """Confere, no .exe, as partes carregadas só na hora do uso."""
     import pyaudiowpatch  # noqa: F401
-    from afina import rooms
+    from afina import ambience, rooms, spectrum
     from pycaw.pycaw import AudioUtilities
     AudioUtilities.GetSpeakers()
     rooms.tour(rooms.numpy.ones((4, 7)))
+    ambience.generate("Chuva", seconds=1)
+    spectrum.levels(spectrum.numpy.zeros(2048), 48000)
 
 
 def main():

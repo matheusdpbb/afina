@@ -2,13 +2,15 @@
 import tkinter as tk
 from tkinter import ttk
 
-from . import apo, dsp, hotkeys, mic, profiles, system
+from . import apo, dsp, hotkeys, mic, profiles, ptt, sleep, system
 from .curve import Curve
 from .dropdown import Dropdown, simple
 from .widgets import (button, button_grid, caption, card, icon, rows, slider, slider_row,
                       switch)
 
 OFF = "Sem tratamento"
+# Os mesmos de ambience.SOUNDS, sem carregar o numpy na abertura.
+SOUND_NAMES = ("Chuva", "Ondas", "Ruído marrom", "Ruído rosa")
 SCENE_ICONS = {"Filme": "filme", "Jogo": "jogo", "Música": "musica"}
 
 
@@ -137,16 +139,34 @@ def output(app, page, px):
     switch(channels, "Som de caixa no fone", app.crossfeed, app.options, px,
            "Mistura um pouco os lados. Cansa menos em uso longo.")
 
+    focus = card(page, "Sons de foco", px)
+    button_grid(app, focus, [(name, "musica", lambda n=name: app.toggle_focus(n))
+                             for name in SOUND_NAMES], px)
+    app.focus_status = caption(focus, "", px)
 
-def tools(app, page, px, open_compare, open_hearing):
+    night = card(page, "Modo dormir", px)
+    app.sleep_choice = tk.StringVar(value="30 minutos")
+    row = ttk.Frame(night)
+    row.pack(fill="x")
+    simple(row, app.sleep_choice, list(sleep.CHOICES), app.theme, px,
+           icon(app, "seta", px(10)), width=14).button.pack(side="left")
+    app.sleep_button = button(app, row, "Começar", "ouvir", app.toggle_sleep, px)
+    app.sleep_button.pack(side="left", fill="x", expand=True, padx=(px(6), 0))
+    app.sleep_status = caption(night, "", px)
+    caption(night, "O volume desce aos poucos, o som para e fica mudo. Mexer no volume cancela.", px)
+
+
+def tools(app, page, px, open_compare, open_hearing, open_duel):
     groups = (
         ("Ajustes avançados (opcional)",
          [("Correção do fone", "fone", app.import_autoeq),
           ("Filtros paramétricos", "parametrico", app.parametric)],
          "Os modos já funcionam sem isto. Correção do fone carrega um arquivo do projeto AutoEq; "
          "filtros paramétricos ajustam uma frequência exata."),
-        ("Testes", [("Comparar às cegas", "comparar", open_compare),
-                    ("Teste de audição", "audicao", open_hearing)], None),
+        ("Testes", [("Montar meu som", "preferir", open_duel),
+                    ("Comparar às cegas", "comparar", open_compare),
+                    ("Teste de audição", "audicao", open_hearing)],
+         "Montar meu som: você só escolhe o que soa melhor e o Afina cria o modo."),
         ("Troca por programa", [("Criar regra", "programa", app.rule_program),
                                 ("Limpar regras", "limpar", app.clear_rules)],
          "A regra guarda o modo e o surround de agora para o programa escolhido."),
@@ -165,6 +185,15 @@ def microphone(app, page, px):
     app.mic_label.pack(anchor="w", pady=(0, px(6)))
     app.mute_button = button(app, box, "Mutar o microfone", "microfone", app.toggle_mute, px)
     app.mute_button.pack(fill="x")
+    app.on_air = tk.BooleanVar(value=app.state.on_air)
+    switch(box, "Luz na tela quando o microfone estiver em uso", app.on_air, app.options, px)
+
+    talk = card(page, "Aperte para falar", px)
+    app.ptt = tk.BooleanVar(value=app.state.ptt)
+    switch(talk, "O microfone só abre enquanto a tecla está apertada", app.ptt, app.options, px)
+    app.ptt_key = tk.StringVar(value=app.state.ptt_key)
+    simple(talk, app.ptt_key, list(ptt.KEYS), app.theme, px, icon(app, "seta", px(10)),
+           lambda _: app.options(), width=26).button.pack(fill="x", pady=(px(4), 0))
 
     voice = card(page, "Modo de voz", px)
     app.mic_mode = tk.StringVar(value=app.state.mic_mode or OFF)
@@ -186,6 +215,8 @@ def settings(app, page, px):
     switch(general, "Iniciar com o Windows", app.autostart, app.toggle_autostart, px)
     app.hearing_alert = tk.BooleanVar(value=app.state.hearing_alert)
     switch(general, "Avisar após 1 hora de fone em volume alto", app.hearing_alert, app.options, px)
+    app.spectrum = tk.BooleanVar(value=app.state.spectrum)
+    switch(general, "Mostrar o som ao vivo atrás da curva", app.spectrum, app.options, px)
 
     keys = card(page, "Atalhos", px)
     app.key_labels = {}

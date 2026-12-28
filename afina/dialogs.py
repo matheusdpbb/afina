@@ -6,7 +6,7 @@ import winsound
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from . import apo, demo, dsp, hearing, popups, profiles
+from . import apo, demo, dsp, duel, hearing, popups, profiles
 from .dropdown import simple
 from .widgets import button, button_grid, icon
 
@@ -94,6 +94,78 @@ class BlindCompare(popups.Window):
         placar = ", ".join(f"{n}: {v}" for n, v in self.score.items())
         self.result.config(text=f"Você escolheu {name}.\nPlacar: {placar}")
         self.app.preview(None)
+
+    def close(self):
+        self.stop()
+        self.app.preview(None)
+        self.destroy()
+
+
+class SoundDuel(popups.Window):
+    """Duas versões por disputa, sem nomes; as escolhas viram um modo."""
+
+    def __init__(self, app, clip):
+        super().__init__(app.root, "Montar meu som")
+        self.app, self.clip, self.duel, self.pending = app, clip, duel.Duel(), None
+        ttk.Label(self.body, wraplength=self.px(320), text=(
+            "Ouça A e B e fique com o que soar melhor. São 6 disputas.\n"
+            "Para julgar com a sua música, deixe-a tocando e desligue o trecho.")).pack(anchor="w")
+        self.use_clip = tk.BooleanVar(value=True)
+        ttk.Checkbutton(self.body, text="Tocar o trecho do Afina", variable=self.use_clip,
+                        style="Switch.TCheckbutton", command=self.stop).pack(anchor="w",
+                                                                             pady=(self.px(8), 0))
+        self.status = ttk.Label(self.body, style="BodyStrong.TLabel")
+        self.status.pack(anchor="w", pady=self.px(10))
+        card = ttk.Frame(self.body, style="Card.TFrame", padding=self.px(10))
+        card.pack(fill="x")
+        button_grid(app, card, [item for index, label in enumerate("AB") for item in (
+            (f"Ouvir {label}", "ouvir", lambda i=index: self.play(i)),
+            (f"Prefiro {label}", "preferir", lambda i=index: self.vote(i)))], self.px)
+        button(app, self.body, "Tanto faz", "repetir", lambda: self.vote(None), self.px).pack(
+            fill="x", pady=(self.px(8), 0))
+        self.show_round()
+        self.present()
+
+    def show_round(self):
+        self.status.config(text=f"Disputa {self.duel.round + 1} de {len(duel.ROUNDS)}")
+
+    def play(self, index):
+        strength = self.app.shown().strength / 100
+        filters = [profiles.filters_of(p, strength) for p in self.duel.pair]
+        offsets = dsp.matched_offsets(filters[0], dsp.safe_preamp(filters[0]),
+                                      filters[1], dsp.safe_preamp(filters[1]))
+        self.stop()
+        self.app.preview(self.duel.pair[index], offsets[index])
+        if self.use_clip.get():
+            self.pending = self.after(APPLY_MS, self.start_clip)
+
+    def start_clip(self):
+        self.pending = None
+        try:
+            demo.ensure_demo(self.clip)
+            winsound.PlaySound(str(self.clip), winsound.SND_FILENAME | winsound.SND_ASYNC
+                               | winsound.SND_LOOP | winsound.SND_NODEFAULT)
+        except (OSError, RuntimeError):
+            popups.info(self, "Não consegui tocar o trecho")
+
+    def stop(self):
+        if self.pending:
+            self.after_cancel(self.pending)
+            self.pending = None
+        winsound.PlaySound(None, 0)
+
+    def vote(self, index):
+        self.stop()
+        self.duel.choose(index)
+        self.app.preview(None)
+        if not self.duel.done:
+            self.show_round()
+            return
+        app, result = self.app, self.duel.result
+        name = profiles.free_name(app.state.profiles, duel.NAME, result)
+        self.close()
+        app.add_profile(name, result)
+        popups.info(app.root, f"Modo '{name}' criado", "Ele já está ligado.")
 
     def close(self):
         self.stop()

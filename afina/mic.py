@@ -47,6 +47,38 @@ def is_muted() -> bool | None:
         return None
 
 
+def default_id() -> str:
+    try:
+        device = _device()
+        return device.GetId() if device else ""
+    except Exception:
+        return ""
+
+
+def _volume_of(mic_id: str):
+    from comtypes import CLSCTX_ALL
+    from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+    device = AudioUtilities.GetDeviceEnumerator().GetDevice(mic_id)
+    interface = device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+    return interface.QueryInterface(IAudioEndpointVolume)
+
+
+def get(mic_id: str) -> bool | None:
+    try:
+        return bool(_volume_of(mic_id).GetMute())
+    except Exception:  # microfone desconectado
+        return None
+
+
+def set(mic_id: str, muted: bool) -> bool:
+    try:
+        _volume_of(mic_id).SetMute(muted, None)
+        return True
+    except Exception:
+        log.warning("Não foi possível mudar o mudo do microfone", exc_info=True)
+        return False
+
+
 def toggle_mute() -> bool | None:
     """Novo estado (True = mudo), ou None se não houver microfone."""
     try:

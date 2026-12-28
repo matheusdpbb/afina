@@ -58,6 +58,22 @@ def output_volume() -> float:
         return 0.0
 
 
+def output_endpoint():
+    """Controle de volume da saída atual; None se não houver."""
+    try:
+        from pycaw.pycaw import AudioUtilities
+        return AudioUtilities.GetSpeakers().EndpointVolume
+    except Exception:
+        log.warning("Não foi possível controlar o volume", exc_info=True)
+        return None
+
+
+def stop_media() -> None:
+    """Tecla "parar" de mídia: pausa o tocador, e não liga o que já estava parado."""
+    for flags in (0, 2):
+        user32.keybd_event(0xB2, 0, flags, 0)
+
+
 def open_mixer() -> None:
     """Envia Alt+V, o atalho do mixer do PrintAltS."""
     for key, flags in ((0x12, 0), (0x56, 0), (0x56, 2), (0x12, 2)):

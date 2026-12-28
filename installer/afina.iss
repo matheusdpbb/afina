@@ -1,5 +1,5 @@
 ; Instalador do Afina (por usuário, sem pedir administrador).
-#define Version "1.0.0"
+#define Version "1.1.0"
 [Setup]
 AppId={{7B0C2E7A-6B0E-4C8E-9C57-AF1A00000001}
 AppName=Afina

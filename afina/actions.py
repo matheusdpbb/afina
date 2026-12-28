@@ -150,6 +150,9 @@ class SettingsActions:
 
 class MicActions:
     def toggle_mute(self):
+        if self.talk:
+            self.toast.show("Aperte para falar está ligado")
+            return
         muted = mic.toggle_mute()
         self.toast.show("Nenhum microfone encontrado" if muted is None else
                         "Microfone mutado" if muted else "Microfone ligado")
@@ -161,6 +164,7 @@ class MicActions:
         self.mute_button.config(text="  Ligar o microfone" if muted else "  Mutar o microfone")
 
     def record_mic(self):
+        self.stop_focus()
         winsound.PlaySound(None, 0)  # solta o arquivo da gravação anterior
         self.record_button.state(["disabled"])
         self.record_status.config(text="Gravando: fale alguma coisa..."
@@ -185,6 +189,7 @@ class MicActions:
             if result["error"]:
                 self.record_status.config(text="Não consegui gravar. Confira o microfone no Windows.")
                 return
+            self.stop_focus()
             self.record_status.config(text="Tocando o que foi gravado.")
             winsound.PlaySound(str(RECORDING), winsound.SND_FILENAME | winsound.SND_ASYNC)
 
