@@ -1,0 +1,4 @@
+pystray
+pycaw
+Pillow
+sv-ttk
