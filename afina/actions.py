@@ -105,7 +105,7 @@ class SettingsActions:
         return {**hotkeys.DEFAULTS, **self.state.hotkeys}
 
     def bind_hotkeys(self) -> list[str]:
-        actions = {"window": self.toggle_window, "toggle": self.toggle,
+        actions = {"window": self.toggle_window, "mixer": self.toggle_mixer, "toggle": self.toggle,
                    "next": self.next_profile, "mute": self.toggle_mute,
                    "surround": self.toggle_surround}
         keys = self.bindings()

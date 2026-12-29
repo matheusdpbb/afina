@@ -90,6 +90,7 @@ powershell -File installer\build.ps1
 | Atalho | Ação |
 |---|---|
 | Alt+Q | Abrir e esconder a janela |
+| Alt+W | Ir direto ao mixer (e esconder) |
 | Ctrl+Alt+Shift+E | Ligar e desligar |
 | Ctrl+Alt+Shift+N | Próximo modo |
 | Ctrl+Alt+Shift+S | Ligar e desligar o surround |

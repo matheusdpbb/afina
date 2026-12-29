@@ -68,8 +68,16 @@ class OutputActions:
             self.toast.show("Os filtros deste modo continuam valendo junto")
 
     def show_mixer(self):
+        self.show()  # visível antes, para a mesa já ser montada no tamanho certo
         self.show_page("mixer")
-        self.show()
+
+    def toggle_mixer(self):
+        """Atalho: vai direto ao mixer; se ele já está na frente, esconde a janela."""
+        in_front = self.root.state() != "withdrawn" and self.root.focus_displayof() is not None
+        if in_front and self.page.get() == "mixer":
+            self.hide()
+        else:
+            self.show_mixer()
 
     def show_page(self, name: str):
         self.page.set(name)
