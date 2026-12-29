@@ -1,6 +1,7 @@
 """Lista suspensa no estilo do Windows 11, usada em todo o app."""
 import ctypes
 import tkinter as tk
+import weakref
 from ctypes import wintypes
 from tkinter import ttk
 
@@ -28,6 +29,22 @@ def _work_area(x, y):
     return info.work
 
 
+def _watch(owner, dropdown):
+    """Um só vínculo por janela: listas recriadas não acumulam vínculos."""
+    watched = getattr(owner, "_dropdowns", None)
+    if watched is None:
+        watched = owner._dropdowns = weakref.WeakSet()
+
+        def changed(event):
+            if event.widget is owner:
+                for item in list(watched):
+                    item.close()
+
+        for sequence in ("<Configure>", "<Unmap>"):  # janela movida ou minimizada
+            owner.bind(sequence, changed, add="+")
+    watched.add(dropdown)
+
+
 class Dropdown:
     """Lista do app: botão com seta que abre os itens, com grupos e lixeira opcionais.
 
@@ -43,12 +60,8 @@ class Dropdown:
         self.button = ttk.Button(parent, textvariable=variable, image=chevron, compound="right",
                                  width=width, command=self.open)
         self.button.bind("<Down>", lambda _: self.open())
-        for sequence in ("<Configure>", "<Unmap>"):  # janela movida ou minimizada
-            self.owner.bind(sequence, self._owner_changed, add="+")
-
-    def _owner_changed(self, event):
-        if event.widget is self.owner:
-            self.close()
+        self.button.owner_list = self  # vive enquanto o botão existir
+        _watch(self.owner, self)
 
     def close(self):
         if self.popup:

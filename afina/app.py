@@ -9,11 +9,13 @@ from pathlib import Path
 
 import pystray
 
-from . import apo, demo, dsp, hotkeys, logo, mic, popups, profiles, programs, rules, system, view
+from . import (apo, demo, dsp, headphones, hotkeys, logo, mic, popups, profiles,
+               programs, rules, system, updates, view)
 from .actions import MicActions, ModeActions, RuleActions, SettingsActions
 from .dialogs import BlindCompare, HearingWizard, ProgramPicker, RoomDuel, SoundDuel
 from .extras import ExtraActions
 from .features import FeatureActions
+from .outputs import OutputActions
 from .toast import Toast
 
 DATA = Path(os.environ.get("APPDATA", Path.home())) / "Afina"
@@ -24,7 +26,7 @@ EVENTS_MS = 30
 log = logging.getLogger("Afina")
 
 
-class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions):
+class App(OutputActions, RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, FeatureActions):
     def __init__(self, hidden: bool):
         view.enable_dpi_awareness()
         logo.set_app_id()
@@ -63,6 +65,8 @@ class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, F
             self.root.withdraw()
         self.start_features()
         self.tick()
+        self.mixer.start()
+        self.watch_updates()
         threading.Thread(target=self._prepare_clip, daemon=True).start()
         if warning:
             popups.info(self.root, "Configuração reiniciada", warning)
@@ -92,6 +96,7 @@ class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, F
                          checked=lambda _, n=n: self.active() == n) for n in self.state.profiles]
         menu = pystray.Menu(
             item("Abrir", self.post(self.show), default=True),
+            item("Mixer", self.post(self.show_mixer)),
             item("Ligado", self.post(self.toggle), checked=lambda _: self.state.enabled),
             item("Perfil", pystray.Menu(choices)),
             item("Surround virtual", self.post(self.toggle_surround),
@@ -113,6 +118,7 @@ class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, F
     def hide(self):
         self.hold_original(False)
         self.combo.close()
+        self.mixer.close_lists()
         for combo in self.rule_combos:
             combo.close()
         self.close_dialogs()
@@ -221,7 +227,7 @@ class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, F
             return
         self.before_hold = (self.previewing, self.plain)
         state = self.shown()
-        filters = profiles.filters_of(state.profiles[self.active()], state.strength / 100)
+        filters = self.applied_filters(state.profiles[self.active()], state)
         _, offset = dsp.matched_offsets(filters, dsp.safe_preamp(filters), [], 0.0)
         if state.surround and apo.has_surround(apo.config_dir()):
             offset -= max(state.dialog, state.ambient, 0)  # mesma folga do som processado
@@ -234,7 +240,7 @@ class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, F
                   **{name: getattr(self, name).get() for name in (
                       "enabled", "auto", "remember", "balance", "mono", "hearing_alert",
                       "surround", "crossfeed", "boost", "dialog", "ambient", "wet",
-                      "on_air", "spectrum", "ptt", "ptt_key")}}
+                      "on_air", "spectrum", "ptt", "ptt_key", "check_updates")}}
         shown = self.shown()
         # Só o que o usuário mexeu: o resto pode estar vindo de uma regra.
         self.adjust(**{k: v for k, v in values.items() if v != getattr(shown, k)})
@@ -274,7 +280,10 @@ class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, F
             balance=0 if self.plain else state.balance, mono=state.mono and not self.plain,
             crossfeed=state.crossfeed and not self.plain, surround=surround, room=state.room,
             boost=0 if self.plain else state.boost, wet=state.wet,
-            dialog=state.dialog, ambient=state.ambient)
+            dialog=state.dialog, ambient=state.ambient,
+            # "Som original" é sem a correção também; o teste de audição a mantém.
+            correction=() if self.held else headphones.filters(state.headphone),
+            others=() if self.previewing else self.other_outputs())
         folder = apo.config_dir()
         try:
             if (text, folder) == self.written and (not folder or apo.connected(folder)):
@@ -307,7 +316,7 @@ class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, F
         self.strength.set(shown.strength)
         for field_name in ("boost", "dialog", "ambient", "wet"):
             getattr(self, field_name).set(getattr(shown, field_name))
-        for field_name in ("hearing_alert", "on_air", "spectrum", "ptt", "ptt_key"):
+        for field_name in ("hearing_alert", "on_air", "spectrum", "ptt", "ptt_key", "check_updates"):
             getattr(self, field_name).set(getattr(self.state, field_name))
         self.balance.set(self.state.balance)
         self.mono.set(self.state.mono)
@@ -316,7 +325,9 @@ class App(RuleActions, ModeActions, SettingsActions, MicActions, ExtraActions, F
         self.room.set(profiles.ROOMS[shown.room])
         self.remember.set(self.state.remember)
         self.mic_mode.set(self.state.mic_mode or "Sem tratamento")
-        self.curve.draw(profiles.filters_of(profile, shown.strength / 100))
+        self.curve.draw(self.applied_filters(profile, shown))
+        self.headphone_label.config(
+            text=f"Correção do fone: {shown.headphone}" if shown.headphone else "Sem correção do fone")
         self.boost_warning.config(text="Volume extra pode distorcer sons altos. Use o mínimo necessário."
                                   if shown.boost else "")
         self.device_label.config(text=f"Tocando em: {self.device or 'nenhum aparelho'}")

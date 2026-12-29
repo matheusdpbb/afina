@@ -20,7 +20,7 @@ MAX_STRENGTH = 150  # intensidade, em %
 MAX_BALANCE = 12  # dB
 # O que cada aparelho de saída lembra.
 DEVICE_FIELDS = ("selected", "strength", "balance", "mono", "crossfeed", "surround", "room",
-                 "boost", "dialog", "ambient", "wet")
+                 "boost", "dialog", "ambient", "wet", "headphone")
 # O que uma regra por programa leva junto com o modo.
 RULE_FIELDS = ("strength", "surround", "room", "dialog", "ambient", "wet")
 MAX_BOOST, LEVEL_RANGE = 12, (-6, 9)  # dB
@@ -35,6 +35,7 @@ SCENES = {
 }
 MAX_IMPORT_BYTES = 1_000_000
 MAX_EXTRA_FILTERS, MAX_NAME = 40, 40
+MAX_HEADPHONE = 120
 # Salas do surround: gravações que vêm com o HeSuVi (arquivo -> nome na tela).
 ROOMS = {"atmos-": "Estilo Atmos", "atmos": "Estilo Atmos com eco", "dtshx-": "Estilo DTS",
          "sonic-": "Estilo Windows Sonic", "gsx-": "Estilo GSX (jogos)", "dh+": "Estilo Dolby Headphone"}
@@ -80,6 +81,8 @@ class State:
     spectrum: bool = True  # som ao vivo atrás da curva
     ptt: bool = False  # aperte para falar
     ptt_key: str = DEFAULT_KEY
+    headphone: str = ""  # modelo de fone cuja correção vale nesta saída
+    check_updates: bool = True
     hotkeys: dict = field(default_factory=dict)  # ação -> atalho trocado pelo usuário
     app_rules: dict = field(default_factory=dict)  # programa.exe -> perfil
 
@@ -282,13 +285,15 @@ def _limited(data: dict) -> dict:
     for name, (low, high) in limits.items():
         if name in data:
             data[name] = min(high, max(low, int(data[name])))
-    for name in ("mono", "crossfeed", "surround", "hearing_alert", "on_air", "spectrum", "ptt"):
+    for name in ("mono", "crossfeed", "surround", "hearing_alert", "on_air", "spectrum", "ptt", "check_updates"):
         if name in data:
             data[name] = bool(data[name])
     if "room" in data and data["room"] not in ROOMS:
         del data["room"]
     if "ptt_key" in data and data["ptt_key"] not in KEYS:
         del data["ptt_key"]
+    if "headphone" in data:
+        data["headphone"] = str(data["headphone"])[:MAX_HEADPHONE]
     if "custom" in data:
         _profile(data["custom"])  # só valida
     return data

@@ -40,13 +40,14 @@ class ModeActions:
         path = filedialog.askopenfilename(title="Arquivo ParametricEQ.txt do AutoEq",
                                           filetypes=[("Texto", "*.txt")])
         if not path:
-            return
+            return False
         try:
             filters = profiles.parse_autoeq(Path(path).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as error:
             popups.info(self.root, "Não consegui importar", str(error))
-            return
+            return False
         self.modify(profiles.replace(self.state.profiles[self.active()], extra=filters))
+        return True
 
     def parametric(self):
         name = self.active()

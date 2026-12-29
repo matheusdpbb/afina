@@ -7,6 +7,7 @@ from tkinter import font, ttk
 import sv_ttk
 
 from . import pages, programs
+from .mixer import MixerPage
 
 
 def enable_dpi_awareness() -> None:
@@ -57,7 +58,7 @@ def build(app, open_compare, open_hearing, open_rooms, open_duel) -> None:
     def px(value):
         return round(value * scale)
 
-    app.icons = []
+    app.icons = {}
     app.body = ttk.Frame(app.root, padding=px(16))
     app.body.pack(fill="both")
     app.enabled = tk.BooleanVar(value=app.state.enabled)
@@ -68,9 +69,25 @@ def build(app, open_compare, open_hearing, open_rooms, open_duel) -> None:
     ttk.Label(header, text="Afina", style="Title.TLabel").pack(side="left")
     ttk.Checkbutton(header, text="Ligado", variable=app.enabled, style="Switch.TCheckbutton",
                     command=app.options).pack(side="right")
+    # No topo: as duas telas principais.
+    app.page = tk.StringVar(value="eq")
+    switcher = ttk.Frame(header)
+    switcher.pack(side="left", expand=True)
+    for name, title in (("eq", "Equalizador"), ("mixer", "Mixer")):
+        ttk.Radiobutton(switcher, text=title, value=name, variable=app.page, width=12,
+                        style="Toggle.TButton",
+                        command=lambda n=name: app.show_page(n)).pack(side="left", padx=px(2))
 
-    tabs = ttk.Notebook(app.body)
-    tabs.pack(fill="both", pady=(px(6), 0))
+    content = ttk.Frame(app.body)
+    content.pack(fill="both", pady=(px(6), 0))
+    content.columnconfigure(0, weight=1)
+    app.pages = {name: ttk.Frame(content) for name in ("eq", "mixer")}
+    for frame in app.pages.values():
+        frame.grid(row=0, column=0, sticky="nsew")
+    app.pages["eq"].tkraise()
+
+    tabs = ttk.Notebook(app.pages["eq"])
+    tabs.pack(fill="both")
     app.tabs = tabs
     frames = [ttk.Frame(tabs, padding=(px(4), 0, px(4), px(6))) for _ in range(6)]
     for frame, title in zip(frames, ("Som", "Surround", "Saída", "Ferramentas", "Microfone", "Ajustes")):
@@ -83,6 +100,9 @@ def build(app, open_compare, open_hearing, open_rooms, open_duel) -> None:
     app.tools_tab = frames[3]
     pages.microphone(app, frames[4], px)
     pages.settings(app, frames[5], px)
+
+    app.mixer = MixerPage(app, app.pages["mixer"], px)
+    app.update_button = ttk.Button(app.body, style="Accent.TButton")  # só aparece com novidade
 
     # width=1: o texto do rodapé não pode mudar o tamanho da janela.
     app.status = ttk.Label(app.body, style="Caption.TLabel", width=1, wraplength=px(520))

@@ -3,9 +3,16 @@
 Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o som é o
 [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), gratuito.
 
-![Tela principal do Afina](docs/equalizador.png)
+| Equalizador | Mixer |
+|---|---|
+| ![Equalizador](docs/equalizador.png) | ![Mixer](docs/mixer.png) |
 
 ## O que faz
+
+**Mixer**
+- Volume, mudo e medidor de cada saída, programa e microfone.
+- Trocar a saída padrão, ou mandar só um programa para outra saída.
+- Modo e correção de fone próprios para cada saída.
 
 **Som**
 - Modos prontos (Neutro, Música, Filme, Jogo, Voz), 10 bandas, graves, voz, agudos e modo noite.
@@ -17,7 +24,9 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 - Cenas de um clique: Filme, Jogo e Música.
 - Som ao vivo desenhado atrás da curva.
 - Equilíbrio entre os lados, mono e som de caixa no fone.
-- Correção por modelo de fone (arquivos do projeto AutoEq) e filtros paramétricos.
+- **Correção por modelo de fone:** escolha o seu numa lista com mais de 6.000 modelos do projeto
+  AutoEq, sem baixar nada. Há também filtros paramétricos.
+- Avisa quando houver versão nova.
 
 **No dia a dia**
 - Cada aparelho de saída lembra o próprio som. Um aparelho novo começa em Neutro.
@@ -103,6 +112,9 @@ Para desfazer: saia do Afina e copie `config.txt.antes-do-afina` por cima de `co
 
 ## Limites
 
+- A saída por programa usa uma interface do Windows sem documentação, que uma atualização do
+  sistema pode mudar.
+- O surround vale só para a saída padrão.
 - O surround é virtual, a partir do que o programa entrega. Fones comuns se apresentam como
   estéreo, então o jogo não envia 7.1 canais.
 - O aperte para falar pode não perceber a tecla quando o programa em foco roda como
@@ -129,6 +141,15 @@ python -m unittest discover -s tests
 | `afina/dsp.py` | Matemática dos filtros |
 | `afina/app.py`, `actions.py` | Comportamento da janela e da bandeja |
 | `afina/pages.py`, `view.py` | Interface |
+| `afina/mixer.py`, `audio.py`, `routing.py` | Mixer e saída por programa |
+| `afina/headphones.py`, `tools/build_headphones.py` | Correção dos fones |
+
+## Licença
+
+[MIT](LICENSE). Os dados de correção dos fones vêm do
+[AutoEq](https://github.com/jaakkopasanen/AutoEq), de Jaakko Pasanen, também sob licença MIT
+([texto](afina/data/LICENSE-AutoEq.txt)), e reúnem medições de várias fontes, indicadas em cada
+modelo da lista.
 
 ## Próximas etapas
 

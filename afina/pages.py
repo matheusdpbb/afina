@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from . import apo, dsp, hotkeys, mic, profiles, ptt, sleep, system
+from . import __version__, apo, dsp, hotkeys, mic, profiles, ptt, sleep, system
 from .curve import Curve
 from .dropdown import Dropdown, simple
 from .widgets import (button, button_grid, caption, card, icon, rows, slider, slider_row,
@@ -64,8 +64,14 @@ def equalizer(app, page, px):
     for sequence in ("<ButtonRelease-1>", "<KeyRelease-space>", "<FocusOut>"):
         hold.bind(sequence, lambda _: app.hold_original(False))
 
-    app.curve = Curve(card(page, "Curva aplicada", px), app.theme, px)
+    graph = card(page, "Curva aplicada", px)
+    app.curve = Curve(graph, app.theme, px)
     app.curve.pack()
+    row = ttk.Frame(graph)
+    row.pack(fill="x", pady=(px(6), 0))
+    button(app, row, "Escolher o fone", "fone", app.choose_headphone, px).pack(side="right")
+    app.headphone_label = ttk.Label(row, style="Caption.TLabel", wraplength=px(300))
+    app.headphone_label.pack(side="left")
 
     bands = card(page, "Bandas", px)
     app.gains = [tk.DoubleVar() for _ in dsp.BANDS]
@@ -161,15 +167,14 @@ def output(app, page, px):
 def tools(app, page, px, open_compare, open_hearing, open_duel):
     groups = (
         ("Ajustes avançados (opcional)",
-         [("Correção do fone", "fone", app.import_autoeq),
+         [("Correção do fone", "fone", app.choose_headphone),
           ("Filtros paramétricos", "parametrico", app.parametric)],
-         "Os modos já funcionam sem isto. Correção do fone carrega um arquivo do projeto AutoEq; "
+         "Os modos já funcionam sem isto. Correção do fone ajusta o som ao seu modelo; "
          "filtros paramétricos ajustam uma frequência exata."),
         ("Testes", [("Montar meu som", "preferir", open_duel),
                     ("Comparar às cegas", "comparar", open_compare),
                     ("Teste de audição", "audicao", open_hearing)],
          "Montar meu som: você só escolhe o que soa melhor e o Afina cria o modo."),
-        ("Windows", [("Mixer (Alt+V)", "volume", system.open_mixer)], None),
     )
     for title, buttons, hint in groups:
         box = card(page, title, px)
@@ -216,6 +221,10 @@ def settings(app, page, px):
     switch(general, "Avisar após 1 hora de fone em volume alto", app.hearing_alert, app.options, px)
     app.spectrum = tk.BooleanVar(value=app.state.spectrum)
     switch(general, "Mostrar o som ao vivo atrás da curva", app.spectrum, app.options, px)
+
+    app.check_updates = tk.BooleanVar(value=app.state.check_updates)
+    switch(general, "Avisar quando houver versão nova", app.check_updates, app.options, px,
+           f"Versão {__version__}. Uma vez por dia o Afina consulta o GitHub; nada seu é enviado.")
 
     keys = card(page, "Atalhos", px)
     app.key_labels = {}

@@ -35,6 +35,17 @@ def device_pattern(name: str) -> str:
     return full.replace(";", " ").strip() or "all"
 
 
+def _matches(pattern: str, device: str) -> bool:
+    """Como o APO: vale se o aparelho tem todas as palavras do padrão."""
+    return all(word in device.lower() for word in pattern.lower().split())
+
+
+def distinct_patterns(keys, current: str) -> list[str]:
+    """Só os aparelhos cuja seção não cai também no atual nem em outro da lista."""
+    others = [k for k in keys if k != current and not _matches(k, current)]
+    return [k for k in others if not any(o != k and _matches(k, o) for o in others)]
+
+
 def rule_key(name: str) -> str:
     """'Fones (AirPods Pro)' -> 'AirPods Pro', usado nas regras por dispositivo."""
     name = _without_instance(name)
@@ -74,9 +85,11 @@ def render(profile: Profile, device: str, enabled: bool = True,
            mic: tuple[str, str] | None = None, offset: float = 0.0, strength: float = 1.0,
            balance: int = 0, mono: bool = False, crossfeed: bool = False,
            surround: bool = False, room: str = "atmos-", boost: int = 0, wet: int = 100,
-           dialog: int = 0, ambient: int = 0) -> str:
+           dialog: int = 0, ambient: int = 0, correction: tuple = (),
+           others: tuple = ()) -> str:
+    """`correction` é o ajuste do fone; `others` são textos já gerados para outras saídas."""
     lines = ["# Gerado pelo Afina. Não edite: será sobrescrito."]
-    filters = filters_of(profile, strength)
+    filters = filters_of(profile, strength) + list(correction)
     crossfeed = crossfeed and not surround  # o surround já mistura os lados
     headroom = CROSSFEED_DB if crossfeed and enabled else 0.0
     if enabled and surround:  # reforçar caixas pede folga
@@ -99,6 +112,8 @@ def render(profile: Profile, device: str, enabled: bool = True,
             share = wet / 100
             lines.append(f"Copy: L={share:g}*L+{1 - share:g}*DRYL R={share:g}*R+{1 - share:g}*DRYR")
         lines += _balance(balance)
+    for other in others:  # tira o cabeçalho e o "Device: all" do fim
+        lines += other.splitlines()[1:-1]
     if mic and mic[0] and mic[1] in PRESETS:
         lines += _microphone(*mic)
     lines.append("Device: all")

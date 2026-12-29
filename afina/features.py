@@ -84,7 +84,7 @@ class FeatureActions:
     def _spectrum_loop(self):
         try:
             visible = self.state.spectrum and self.root.state() == "normal" \
-                and self.tabs.index(self.tabs.select()) == 0
+                and self.page.get() == "eq" and self.tabs.index(self.tabs.select()) == 0
             if visible:
                 if self.meter_device != self.device:  # a captura fica presa à saída antiga
                     self.meter_live.stop()

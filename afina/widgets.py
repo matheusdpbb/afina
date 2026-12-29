@@ -96,12 +96,14 @@ def button_grid(app, parent, items, px, columns=2):
 
 def icon(app, name, size):
     """Desenha um ícone do Segoe MDL2 na cor do texto do tema."""
+    if (name, size) in app.icons:  # telas remontadas reaproveitam a imagem
+        return app.icons[name, size]
     color = "#f5f5f5" if app.theme == "dark" else "#1c1c1c"
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     glyphs = ImageFont.truetype("segmdl2.ttf", size)
     ImageDraw.Draw(image).text((size / 2, size / 2), ICONS[name], font=glyphs, fill=color, anchor="mm")
     photo = ImageTk.PhotoImage(image, master=app.root)
-    app.icons.append(photo)  # o Tk não guarda a referência da imagem
+    app.icons[name, size] = photo  # o Tk não guarda a referência da imagem
     return photo
 
 

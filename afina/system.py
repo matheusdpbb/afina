@@ -74,12 +74,6 @@ def stop_media() -> None:
         user32.keybd_event(0xB2, 0, flags, 0)
 
 
-def open_mixer() -> None:
-    """Envia Alt+V, o atalho do mixer do PrintAltS."""
-    for key, flags in ((0x12, 0), (0x56, 0), (0x56, 2), (0x12, 2)):
-        user32.keybd_event(key, 0, flags, 0)
-
-
 def default_device() -> str:
     try:
         from pycaw.pycaw import AudioUtilities

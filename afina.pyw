@@ -8,7 +8,9 @@ from afina.app import DATA, App
 def check():
     """Confere, no .exe, as partes carregadas só na hora do uso."""
     import pyaudiowpatch  # noqa: F401
-    from afina import ambience, rooms, spectrum
+    from afina import ambience, headphones, rooms, spectrum
+    assert headphones.filters("Apple AirPods Pro")
+    import psutil  # noqa: F401
     from pycaw.pycaw import AudioUtilities
     AudioUtilities.GetSpeakers()
     rooms.tour(rooms.numpy.ones((4, 7)))

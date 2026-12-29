@@ -13,7 +13,7 @@ try {
     & $python -c "import sys; from pathlib import Path; from afina import logo; logo.save_icon(Path(sys.argv[1]))" "$work\afina.ico"
     $ErrorActionPreference = "Continue"  # o PyInstaller escreve o progresso na saída de erro
     & $python -m PyInstaller --noconfirm --clean --noconsole --name Afina --log-level WARN `
-        --icon "$work\afina.ico" --collect-all sv_ttk --collect-submodules pycaw `
+        --icon "$work\afina.ico" --collect-all sv_ttk --add-data "$root\afina\data;afina\data" --collect-submodules pycaw `
         --hidden-import pystray._win32 --distpath "$work\dist" --workpath "$work\build" `
         --specpath $work afina.pyw
     if ($LASTEXITCODE) { throw "O PyInstaller falhou" }
