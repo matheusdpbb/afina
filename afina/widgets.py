@@ -11,7 +11,8 @@ ICONS = {"fone": "\uE7F6", "parametrico": "\uE9E9", "comparar": "\uE8AB", "audic
          "salvar": "\uE74E", "microfone": "\uE720", "seta": CHEVRON, "ouvir": "\uE768",
          "exportar": "\uE898", "importar": "\uE896", "restaurar": "\uE777", "trocar": "\uE70F",
          "gravar": "\uE7C8", "parar": "\uE71A", "filme": "\uE8B2", "jogo": "\uE7FC",
-         "musica": "\uE8D6", "arquivo": "\uE8E5", "digitar": "\uE765", "repetir": "\uE72C", "preferir": "\uE73E"}
+         "musica": "\uE8D6", "som": "\uE767", "mudo": "\uE74F",
+         "caixa": "\uE7F5", "monitor": "\uE7F4", "arquivo": "\uE8E5", "digitar": "\uE765", "repetir": "\uE72C", "preferir": "\uE73E"}
 ROW_LABEL, ROW_VALUE, ROW_GAP = 12, 7, 2  # mesma medida em todas as barras e chaves
 
 

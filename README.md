@@ -10,7 +10,8 @@ Equalizador de bandeja para Windows 11. O Afina é a interface; quem processa o 
 ## O que faz
 
 **Mixer**
-- Volume, mudo e medidor de cada saída, programa e microfone.
+- Mesa de canais para saídas, programas e microfones: volume, medidor e mudo de cada um.
+  Clique num canal para ver os ajustes; duplo clique numa saída a torna a padrão.
 - Trocar a saída padrão, ou mandar só um programa para outra saída.
 - Modo e correção de fone próprios para cada saída.
 
@@ -141,7 +142,7 @@ python -m unittest discover -s tests
 | `afina/dsp.py` | Matemática dos filtros |
 | `afina/app.py`, `actions.py` | Comportamento da janela e da bandeja |
 | `afina/pages.py`, `view.py` | Interface |
-| `afina/mixer.py`, `audio.py`, `routing.py` | Mixer e saída por programa |
+| `afina/mixer.py`, `channel.py`, `audio.py`, `routing.py` | Mixer e saída por programa |
 | `afina/headphones.py`, `tools/build_headphones.py` | Correção dos fones |
 
 ## Licença

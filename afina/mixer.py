@@ -1,57 +1,87 @@
-"""Tela do mixer: saídas, programas e microfones."""
+"""Mesa de som: um canal por saída, programa ou microfone, e os ajustes do escolhido."""
 import logging
 import tkinter as tk
+from dataclasses import dataclass
 from tkinter import ttk
 
 from PIL import Image, ImageTk
 
 from . import apo, audio, icons, profiles, rules
+from .channel import STRIP_WIDTH, Strip, glyph_of, short_name
 from .dropdown import simple
-from .widgets import button, caption, card, icon
+from .widgets import button, caption, icon
 
-LIST_MS, METER_MS = 1500, 80
-ICON_SIDE, METER_HEIGHT, NAME_LIMIT = 20, 4, 44
+LIST_MS, METER_MS, PROGRAM_ICON = 1500, 80, 24
 SYSTEM_DEFAULT = "Padrão do Windows"
-NO_CORRECTION = "Escolher o fone"
-METER_COLORS = {"dark": ("#3a3a3a", "#57c8ff"), "light": ("#dddddd", "#005fb8")}
+SECTIONS = (("output", "Saídas"), ("app", "Programas"), ("input", "Microfones"))
 log = logging.getLogger("Afina")
 
 
-def short(text: str, limit: int = NAME_LIMIT) -> str:
-    return text if len(text) <= limit else text[:limit - 1] + "…"
+@dataclass(frozen=True)
+class Control:
+    get_volume: object
+    set_volume: object
+    get_muted: object
+    set_muted: object
+    get_peak: object
+
+    @classmethod
+    def of(cls, sound, key, kind):
+        kind = "app" if kind == "app" else "device"
+        return cls(*(lambda *a, f=getattr(sound, name): f(key, *a) for name in (
+            f"{kind}_volume", f"set_{kind}_volume", f"{kind}_muted", f"set_{kind}_muted",
+            f"{kind}_peak")))
 
 
 class MixerPage:
     def __init__(self, app, parent, px):
         self.app, self.px, self.audio = app, px, audio.Mixer()
-        self.outputs, self.signature, self.rows, self.combos, self.images = [], None, [], [], []
-        self.dragging, self.pictures = False, {}
-        self.canvas = tk.Canvas(parent, highlightthickness=0, borderwidth=0, width=1, height=1,
+        self.outputs, self.inputs, self.apps, self.routes = [], [], [], ()
+        self.signature, self.strips, self.combos, self.pictures = None, {}, [], {}
+        self.section = tk.StringVar(value="output")
+        self.selected = {}  # seção -> canal escolhido
+        bar = ttk.Frame(parent)
+        bar.pack(pady=(px(4), px(10)))
+        for name, title in SECTIONS:
+            ttk.Radiobutton(bar, text=title, value=name, variable=self.section, width=11,
+                            style="Toggle.TButton",
+                            command=lambda: self.update(force=True)).pack(side="left", padx=px(2))
+        self._build_desk(parent)
+        self.inspector = ttk.Frame(parent, style="Card.TFrame", padding=px(14))
+        self.inspector.pack(fill="x", pady=(px(10), 0))
+
+    def _build_desk(self, parent):
+        """Faixa de canais, com rolagem para o lado quando não cabem."""
+        holder = ttk.Frame(parent)
+        holder.pack(fill="x")
+        self.canvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0, width=1, height=1,
                                 bg=ttk.Style().lookup("TFrame", "background"))
-        scroll = ttk.Scrollbar(parent, orient="vertical", command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=scroll.set)
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.scroll = scroll
-        self.body = ttk.Frame(self.canvas, padding=(px(4), 0, px(8), px(8)))
-        window = self.canvas.create_window((0, 0), window=self.body, anchor="nw")
-        self.canvas.bind("<Configure>", lambda e: (
-            self.canvas.itemconfigure(window, width=e.width), self._fit_scroll()))
-        self.body.bind("<Configure>", lambda _: self._fit_scroll())
+        self.scroll = ttk.Scrollbar(holder, orient="horizontal", command=self.canvas.xview)
+        self.canvas.configure(xscrollcommand=self.scroll.set)
+        self.canvas.pack(fill="x")
+        self.desk = ttk.Frame(self.canvas)
+        self.window = self.canvas.create_window((0, 0), window=self.desk, anchor="nw")
+        self.canvas.bind("<Configure>", lambda _: self._fit())
+        self.desk.bind("<Configure>", lambda _: self._fit())
+        # A roda rola a mesa; sobre um controle de volume ela muda o volume (ele barra o resto).
         self.canvas.bind("<Enter>", lambda _: self.canvas.bind_all("<MouseWheel>", self._wheel))
         self.canvas.bind("<Leave>", lambda _: self.canvas.unbind_all("<MouseWheel>"))
 
-    def _fit_scroll(self):
-        """A barra de rolagem só aparece quando o conteúdo não cabe."""
-        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
-        if self.body.winfo_reqheight() > self.canvas.winfo_height():
-            self.scroll.pack(side="right", fill="y", before=self.canvas)
+    def _wheel(self, event):
+        if self.desk.winfo_reqwidth() > self.canvas.winfo_width():
+            self.canvas.xview_scroll(-event.delta // 120, "units")
+
+    def _fit(self):
+        wanted, room = self.desk.winfo_reqwidth(), self.canvas.winfo_width()
+        self.canvas.coords(self.window, max(0, (room - wanted) // 2), 0)  # poucos ficam no meio
+        height = self.desk.winfo_reqheight()
+        # A área começa sempre em zero: senão a rolagem guarda o recuo do centro.
+        self.canvas.configure(height=height, scrollregion=(0, 0, max(wanted, room), height))
+        if wanted > room > 1:
+            self.scroll.pack(fill="x")
         else:
             self.scroll.pack_forget()
-            self.canvas.yview_moveto(0)
-
-    def _wheel(self, event):
-        if self.body.winfo_reqheight() > self.canvas.winfo_height():
-            self.canvas.yview_scroll(-event.delta // 120, "units")
+            self.canvas.xview_moveto(0)
 
     def start(self):
         self._list_loop()
@@ -65,190 +95,168 @@ class MixerPage:
         for combo in self.combos:
             combo.close()
 
-    # ---------- montagem ----------
+    # ---------- leitura e montagem ----------
     def update(self, force=False):
-        """Relê o áudio; só remonta a tela se algo mudou."""
-        if self.dragging or any(combo.popup for combo in self.combos):
+        """Relê o áudio; só remonta a mesa se algo mudou."""
+        if any(s.dragging for s in self.strips.values()) or any(c.popup for c in self.combos):
             return
-        outputs, inputs, apps = self.audio.refresh()
-        self.outputs = outputs
-        routes = tuple(self.audio.app_output(a) for a in apps)
+        self.outputs, self.inputs, self.apps = self.audio.refresh()
+        self.routes = tuple(self.audio.app_output(a) for a in self.apps)
         state = self.app.state
-        signature = (tuple(outputs), tuple(inputs), tuple(apps), routes, state.remember,
-                     str(state.devices), state.selected, state.headphone, tuple(state.profiles),
-                     self.app.device)
+        signature = (self.section.get(), tuple(self.outputs), tuple(self.inputs), tuple(self.apps),
+                     self.routes, state.remember, str(state.devices), state.selected,
+                     state.headphone, tuple(state.profiles), self.app.device)
         if signature == self.signature and not force:
             return
         self.signature = None
-        self._build(outputs, inputs, apps, routes)
+        self._build_strips()
         self.signature = signature  # só depois: uma montagem pela metade é refeita
 
-    def _build(self, outputs, inputs, apps, routes):
+    def _items(self) -> dict:
+        """Canais da seção aberta: chave -> (título, ícone, desenho, selo, item)."""
+        section = self.section.get()
+        if section == "app":
+            return {a.name: (rules.display_name(a.name) if a.name != audio.SYSTEM_SOUNDS else a.name,
+                             self._picture(a.path), "programa", "", a) for a in self.apps}
+        devices = self.outputs if section == "output" else self.inputs
+        return {d.id: (short_name(d.name), None, "microfone" if section == "input" else
+                       glyph_of(d.name), "em uso" if d.default else "", d) for d in devices}
+
+    def _picture(self, path):
+        if path not in self.pictures:
+            image, side = icons.of_program(path), self.px(PROGRAM_ICON)
+            self.pictures[path] = image and ImageTk.PhotoImage(
+                image.resize((side, side), Image.LANCZOS), master=self.app.root)
+        return self.pictures[path]
+
+    def _build_strips(self):
         self.close_lists()
-        for child in self.body.winfo_children():
+        for child in self.desk.winfo_children():
             child.destroy()
-        self.rows, self.combos, self.images = [], [], []
-        px = self.px
-        self.chevron = self._keep(icon(self.app, "seta", px(10)))
-        box = card(self.body, "Saídas", px)
-        for number, device in enumerate(outputs):
-            self._output(box, device, number)
-        if not self.app.state.remember:
-            self._hint(box, "Ligue \"Cada aparelho lembra o seu som\" para escolher um som por saída.")
-        box = card(self.body, "Programas", px)
-        for app, route in zip(apps, routes):
-            self._program(box, app, route, outputs)
-        if not apps:
-            ttk.Label(box, text="Nenhum programa com som agora.").pack(anchor="w")
-        else:
-            self._hint(box, "A saída de cada programa é guardada pelo Windows. Se o programa "
-                            "não mudar na hora, pause e toque de novo.")
-        box = card(self.body, "Microfones", px)
-        for device in inputs:
-            self._input(box, device)
+        self.strips, section = {}, self.section.get()
+        self.canvas.xview_moveto(0)
+        items = self._items()
+        for column in range(self.desk.grid_size()[0]):
+            self.desk.columnconfigure(column, minsize=0, uniform="")
+        for column, (key, (title, picture, glyph, badge, item)) in enumerate(items.items()):
+            strip = Strip(self.desk, self.app, self.px, title, picture, glyph,
+                          Control.of(self.audio, key, section),
+                          lambda k=key: self.select(k), lambda k=key: self._use(k))
+            strip.set_badge(badge)
+            strip.grid(row=0, column=column, sticky="nsew", padx=self.px(3))
+            self.desk.columnconfigure(column, uniform="strips",
+                                      minsize=self.px(STRIP_WIDTH + 6))
+            self.strips[key] = strip
+        if not items:
+            ttk.Label(self.desk, text="Nenhum programa tocando agora." if section == "app"
+                      else "Nenhum aparelho encontrado.").grid(row=0, column=0, pady=self.px(40))
+        current = self.selected.get(section)
+        if current not in items:
+            current = next((k for k, v in items.items() if v[3]), next(iter(items), None))
+        self.select(current)
+        self.app.root.after_idle(self._fit)  # só agora a largura nova está calculada
 
-    def _hint(self, box, text):
-        caption(box, text, self.px).config(wraplength=self.px(440))  # o mixer é mais estreito
+    def select(self, key):
+        section = self.section.get()
+        changed = key != self.selected.get(section) or not self.signature
+        self.selected[section] = key
+        for name, strip in self.strips.items():
+            strip.select(name == key)
+        if changed:
+            self.app.root.after_idle(self._inspect)
 
-    def _keep(self, image):
-        self.images.append(image)
-        return image
-
-    def _block(self, box, title, picture=None, badge=None):
-        block = ttk.Frame(box)
-        block.pack(fill="x", pady=(self.px(2), self.px(8)))
-        head = ttk.Frame(block)
-        head.pack(fill="x")
-        ttk.Label(head, text=title, image=picture or "", compound="left",
-                  style="BodyStrong.TLabel" if badge else "TLabel").pack(side="left")
-        return block, head
-
-    def _level(self, block, get_volume, set_volume, get_muted, set_muted, get_peak):
-        """Barra de volume, botão de mudo e medidor."""
-        px = self.px
-        row = ttk.Frame(block)
-        row.pack(fill="x", pady=(px(2), 0))
-        level, shown = tk.DoubleVar(value=get_volume() * 100), tk.StringVar()
-        level.trace_add("write", lambda *_: shown.set(f"{round(level.get())}%"))
-        level.set(level.get())
-        mute = ttk.Button(row, width=8, text="Mudo" if get_muted() else "Som",
-                          style="Accent.TButton" if get_muted() else "TButton")
-
-        def toggle():
-            muted = not get_muted()
-            set_muted(muted)
-            mute.config(text="Mudo" if muted else "Som",
-                        style="Accent.TButton" if muted else "TButton")
-
-        mute.config(command=self._safe(toggle))
-        mute.pack(side="left")
-        ttk.Label(row, textvariable=shown, width=5, anchor="e").pack(side="right")
-        scale = ttk.Scale(row, from_=0, to=100, variable=level,
-                          command=self._safe(lambda v: set_volume(float(v) / 100)))
-        scale.pack(side="left", fill="x", expand=True, padx=(px(8), px(4)))
-        scale.bind("<ButtonPress-1>", lambda _: setattr(self, "dragging", True), add="+")
-        scale.bind("<ButtonRelease-1>", lambda _: setattr(self, "dragging", False), add="+")
-        back, front = METER_COLORS[self.app.theme]
-        meter = tk.Canvas(block, height=px(METER_HEIGHT), bg=back, highlightthickness=0)
-        meter.pack(fill="x", pady=(px(4), 0))
-        bar = meter.create_rectangle(0, 0, 0, px(METER_HEIGHT), fill=front, width=0)
-        self.rows.append((meter, bar, get_peak, level, get_volume))
-
-    def _safe(self, action):
-        def run(*args):
-            try:
-                action(*args)
-            except Exception:  # o programa ou o aparelho sumiu: a próxima leitura corrige
-                log.warning("Controle do mixer falhou", exc_info=True)
-                self.signature = None
-        return run
-
-    def _output(self, box, device, number):
-        px, sound = self.px, self.audio
-        block, head = self._block(box, short(device.name), badge=device.default)
-        if device.default:
-            ttk.Label(head, text="em uso", style="Caption.TLabel").pack(side="right")
-        else:
-            ttk.Button(head, text="Usar esta", command=self._safe(
-                lambda: self._switch(device.id))).pack(side="right")
-        self._level(block, lambda: sound.device_volume(device.id),
-                    lambda v: sound.set_device_volume(device.id, v),
-                    lambda: sound.device_muted(device.id),
-                    lambda m: sound.set_device_muted(device.id, m),
-                    lambda: sound.device_peak(device.id))
-        if not self.app.state.remember:
+    # ---------- ajustes do canal escolhido ----------
+    def _inspect(self):
+        self.close_lists()
+        for child in self.inspector.winfo_children():
+            child.destroy()
+        self.combos = []
+        section, key = self.section.get(), self.selected.get(self.section.get())
+        items = self._items()
+        if key not in items:
+            ttk.Label(self.inspector, text="Toque algo para ver o canal aqui.").pack(anchor="w")
             return
-        saved = self.app.sound_of(device.name)
-        row = ttk.Frame(block)
-        row.pack(fill="x", pady=(px(6), 0))
-        ttk.Label(row, text="Som:").pack(side="left", padx=(0, px(6)))
-        current = apo.device_pattern(device.name) == apo.device_pattern(self.app.device)
-        modes = [n for n in self.app.state.profiles
-                 if current or n != profiles.CUSTOM or saved.selected == n]
-        variable = tk.StringVar(value=saved.selected if saved.selected in modes else modes[0])
-        self._list(row, variable, modes, 13,
-                   lambda name, d=device.name: self.app.set_for_device(d, selected=name))
-        button(self.app, row, short(saved.headphone or NO_CORRECTION, 24), "fone",
-               lambda d=device.name: self.app.choose_headphone(d), px).pack(side="right")
+        title, *_, item = items[key]
+        ttk.Label(self.inspector, text=title if section == "app" else item.name,
+                  style="BodyStrong.TLabel", wraplength=self.px(470)).pack(anchor="w")
+        {"output": self._output_panel, "app": self._app_panel,
+         "input": self._input_panel}[section](item)
 
-    def _list(self, row, variable, names, width, on_select):
-        combo = simple(row, variable, names, self.app.theme, self.px, self.chevron,
+    def _row(self, label):
+        row = ttk.Frame(self.inspector)
+        row.pack(fill="x", pady=(self.px(10), 0))
+        ttk.Label(row, text=label, width=8).pack(side="left")
+        return row
+
+    def _list(self, row, value, names, width, on_select):
+        variable = tk.StringVar(value=value)
+        combo = simple(row, variable, names, self.app.theme, self.px,
+                       icon(self.app, "seta", self.px(10)),
                        lambda name: self.app.root.after_idle(on_select, name), width=width)
-        combo.button.pack(side="left")
+        combo.button.pack(side="left", fill="x", expand=True)
         combo.keep = variable  # o Tk não guarda a variável
         self.combos.append(combo)
 
-    def _program(self, box, app, route, outputs):
-        px, sound = self.px, self.audio
-        if app.path not in self.pictures:
-            image = icons.of_program(app.path)
-            self.pictures[app.path] = image and ImageTk.PhotoImage(
-                image.resize((px(ICON_SIDE), px(ICON_SIDE)), Image.LANCZOS), master=self.app.root)
-        name = app.name if app.name == audio.SYSTEM_SOUNDS else rules.display_name(app.name)
-        picture = self.pictures[app.path]
-        block, head = self._block(box, f"  {short(name, 28)}" if picture else short(name, 28), picture)
-        if app.pid and sound.router.available:
-            names = {SYSTEM_DEFAULT: ""}
-            for output in outputs:  # nomes iguais depois de cortados ganham número
-                label, number = short(output.name, 34), 2
-                while label in names:
-                    label, number = f"{short(output.name, 30)} ({number})", number + 1
-                names[label] = output.id
-            chosen = next((n for n, i in names.items() if i == route), SYSTEM_DEFAULT)
-            right = ttk.Frame(head)
-            right.pack(side="right")
-            self._list(right, tk.StringVar(value=chosen), list(names), 26,
-                       lambda label, a=app, n=names: self._route(a, n[label]))
-        self._level(block, lambda: sound.app_volume(app.name),
-                    lambda v: sound.set_app_volume(app.name, v),
-                    lambda: sound.app_muted(app.name),
-                    lambda m: sound.set_app_muted(app.name, m),
-                    lambda: sound.app_peak(app.name))
+    def _default_button(self, device, text):
+        if not device.default:
+            button(self.app, self.inspector, text, "preferir", lambda: self._use(device.id),
+                   self.px, "Accent.TButton").pack(fill="x", pady=(self.px(10), 0))
 
-    def _input(self, box, device):
-        sound = self.audio
-        block, head = self._block(box, short(device.name), badge=device.default)
-        if device.default:
-            ttk.Label(head, text="em uso", style="Caption.TLabel").pack(side="right")
+    def _output_panel(self, device):
+        if not self.app.state.remember:
+            caption(self.inspector, "Ligue \"Cada aparelho lembra o seu som\" (aba Saída) para "
+                                    "escolher um som por saída.", self.px)
         else:
-            ttk.Button(head, text="Usar este", command=self._safe(
-                lambda: self._switch(device.id))).pack(side="right")
-        self._level(block, lambda: sound.device_volume(device.id),
-                    lambda v: sound.set_device_volume(device.id, v),
-                    lambda: sound.device_muted(device.id),
-                    lambda m: sound.set_device_muted(device.id, m),
-                    lambda: sound.device_peak(device.id))
+            saved = self.app.sound_of(device.name)
+            current = apo.device_pattern(device.name) == apo.device_pattern(self.app.device)
+            modes = [n for n in self.app.state.profiles
+                     if current or n != profiles.CUSTOM or saved.selected == n]
+            self._list(self._row("Modo"), saved.selected if saved.selected in modes else modes[0],
+                       modes, 20, lambda n: self.app.set_for_device(device.name, selected=n))
+            button(self.app, self._row("Fone"), saved.headphone or "Escolher o fone", "fone",
+                   lambda: self.app.choose_headphone(device.name), self.px).pack(
+                       side="left", fill="x", expand=True)
+        self._default_button(device, "Usar esta saída")
 
-    def _switch(self, device_id):
-        self.audio.make_default(device_id)
-        self.signature = None
-        self.app.root.after(200, self._safe(self.update))
+    def _app_panel(self, app):
+        if not app.pid or not self.audio.router.available:
+            caption(self.inspector, "Este som sai sempre na saída padrão.", self.px)
+            return
+        names = {SYSTEM_DEFAULT: ""}
+        for output in self.outputs:  # nomes iguais ganham número
+            label, number = short_name(output.name), 2
+            while label in names:
+                label, number = f"{short_name(output.name)} ({number})", number + 1
+            names[label] = output.id
+        route = dict(zip((a.name for a in self.apps), self.routes)).get(app.name, "")
+        chosen = next((n for n, i in names.items() if i == route), SYSTEM_DEFAULT)
+        self._list(self._row("Sai em"), chosen, list(names), 30,
+                   lambda label: self._route(app, names[label]))
+        caption(self.inspector, "O Windows guarda essa escolha. Se não mudar na hora, pause e "
+                                "toque de novo.", self.px)
+
+    def _input_panel(self, device):
+        if device.default:
+            caption(self.inspector, "É o microfone em uso. O tratamento de voz fica em "
+                                    "Equalizador > Microfone.", self.px)
+        self._default_button(device, "Usar este microfone")
+
+    def _use(self, key):
+        """Torna o aparelho o padrão (botão ou duplo clique)."""
+        if self.section.get() == "app":
+            return
+        try:
+            self.audio.make_default(key)
+        except Exception:
+            log.warning("Não foi possível trocar o aparelho", exc_info=True)
+            self.app.toast.show("O Windows recusou essa troca")
+            return
+        self.app.root.after(200, lambda: self.update(force=True))
 
     def _route(self, app, device_id):
         if not self.audio.set_app_output(app, device_id):
             self.app.toast.show("O Windows recusou essa troca")
-        self.signature = None
-        self.update()
+        self.update(force=True)
 
     # ---------- atualização ----------
     def _list_loop(self):
@@ -261,13 +269,7 @@ class MixerPage:
 
     def _meter_loop(self):
         if self.visible:
-            for meter, bar, get_peak, level, get_volume in self.rows:
-                try:
-                    meter.coords(bar, 0, 0, meter.winfo_width() * min(1.0, get_peak()),
-                                 self.px(METER_HEIGHT))
-                    volume = get_volume() * 100  # mudou pelo teclado ou outro programa
-                    if not self.dragging and abs(volume - level.get()) >= 1:
-                        level.set(volume)
-                except Exception:  # sumiu: remonta na próxima leitura
+            for strip in self.strips.values():
+                if not (strip.tick() and strip.sync()):  # sumiu: remonta na próxima leitura
                     self.signature = None
         self.app.root.after(METER_MS, self._meter_loop)
